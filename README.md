@@ -9,7 +9,7 @@ This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
 ## Status
 
 The repository is in setup. The workflows and actions come from the issues of this repository.
-Available: [TypeScript](docs/typescript.md) and [Dependabot auto-merge](docs/dependabot-auto-merge.md).
+Available: [TypeScript](docs/typescript.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md) and [release](docs/release.md).
 The first release is `v1.0.0`. Until that release, do not call this repository from a project.
 
 ## What is shared
@@ -122,6 +122,7 @@ Set `PROTECT_CHECKS` to a list of required check names with a space between each
 - [docs/PRD.md](docs/PRD.md): goal, scope and decisions.
 - [docs/typescript.md](docs/typescript.md): inputs of the TypeScript workflow and actions.
 - [docs/dependabot-auto-merge.md](docs/dependabot-auto-merge.md): sample caller, inputs and behaviour of the auto-merge workflow.
+- [docs/release.md](docs/release.md): sample caller, inputs and behaviour of the release workflow.
 - [docs/gate-job.md](docs/gate-job.md): the stable `gate` job in a caller.
 - [docs/overview.md](docs/overview.md): structure and call pattern.
 - [GLOSSARY.md](GLOSSARY.md): terms.

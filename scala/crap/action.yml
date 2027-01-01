@@ -1,0 +1,70 @@
+name: Scala CRAP check
+description: Fails when the CRAP score of a Scala unit is equal to or more than the threshold. Use it after the Scala setup action.
+inputs:
+  working-directory:
+    description: Project directory.
+    default: .
+  build-tool:
+    description: Build tool, one of scala-cli, sbt and mill. It selects the default coverage command and the default directories.
+    default: scala-cli
+  scala-version:
+    description: Scala version for Scala CLI. If it is empty, Scala CLI uses the version of the project.
+    default: "3.10.1"
+  coverage-command:
+    description: Command that makes the crap4s data. If it is empty, the action uses the default command of the build tool.
+    default: ""
+  crap-threshold:
+    description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+    default: "6"
+  crap4s-version:
+    description: Release tag of crap4s.
+    default: v0.2.1
+  crap4s-sha256:
+    description: SHA-256 of the crap4s release file. It is necessary only for a version that is not the default.
+    default: ""
+  crap-command:
+    description: Command that replaces the shared CRAP script. It gets the limit in the variable CRAP_THRESHOLD.
+    default: ""
+  crap-tasty:
+    description: Directories with the TASTy files, with a space between each directory. Empty = find the main classes.
+    default: ""
+  crap-coverage:
+    description: Directories with the coverage data, with a space between each directory. Empty = target/crap/coverage.
+    default: ""
+  crap-classpath-file:
+    description: File with the classpath of the dependencies. Empty = target/crap/classpath.txt.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Run the tests with coverage
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.coverage-command }}
+        BUILD_TOOL: ${{ inputs.build-tool }}
+        SCALA_VERSION: ${{ inputs.scala-version }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/run-scala.sh" coverage
+    - name: Run the CRAP command of the caller
+      if: inputs.crap-command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.crap-command }}
+        CRAP_THRESHOLD: ${{ inputs.crap-threshold }}
+      run: bash -eo pipefail -c "$COMMAND"
+    - name: Check the CRAP score of each Scala unit
+      if: inputs.crap-command == ''
+      shell: bash
+      env:
+        ROOT: ${{ inputs.working-directory }}
+        BUILD_TOOL: ${{ inputs.build-tool }}
+        THRESHOLD: ${{ inputs.crap-threshold }}
+        TASTY: ${{ inputs.crap-tasty }}
+        COVERAGE: ${{ inputs.crap-coverage }}
+        CLASSPATH_FILE: ${{ inputs.crap-classpath-file }}
+        CRAP4S_VERSION: ${{ inputs.crap4s-version }}
+        CRAP4S_SHA256: ${{ inputs.crap4s-sha256 }}
+      run: |
+        bash "$GITHUB_ACTION_PATH/../../scripts/crap-scala.sh" --root="$ROOT" --build-tool="$BUILD_TOOL" \
+          --threshold="$THRESHOLD" --tasty="$TASTY" --coverage="$COVERAGE" --classpath-file="$CLASSPATH_FILE"

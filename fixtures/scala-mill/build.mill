@@ -1,0 +1,16 @@
+//| mill-version: 1.4.2
+package build
+
+import mill.*, scalalib.*
+import mill.api.BuildCtx.workspaceRoot
+
+object core extends ScalaModule {
+  def scalaVersion = "3.10.1"
+  // The CRAP check reads the coverage data from this directory.
+  def scalacOptions = Task {
+    Seq(s"-coverage-out:$workspaceRoot/target/crap/coverage", s"-sourceroot:$workspaceRoot")
+  }
+  object test extends ScalaTests, TestModule.Munit {
+    def mvnDeps = Seq(mvn"org.scalameta::munit:1.3.6")
+  }
+}

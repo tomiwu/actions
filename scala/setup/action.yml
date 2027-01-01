@@ -1,0 +1,36 @@
+name: Scala setup
+description: Installs the JDK and the build tool of a Scala project.
+inputs:
+  java-version:
+    description: Java version (Temurin).
+    default: "25"
+  build-tool:
+    description: Build tool, one of scala-cli, sbt and mill. The project must have the Mill launcher ./mill.
+    default: scala-cli
+  scala-cli-version:
+    description: Scala CLI version.
+    default: "1.20.0"
+  scala-cli-sha256:
+    description: SHA-256 of the Scala CLI release file. It is necessary only for a version that is not the default.
+    default: ""
+  node-version:
+    description: Node.js version that runs the scripts of this repository. It must be 24 or later.
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Install the build tool
+      shell: bash
+      env:
+        BUILD_TOOL: ${{ inputs.build-tool }}
+        SCALA_CLI_VERSION: ${{ inputs.scala-cli-version }}
+        SCALA_CLI_SHA256: ${{ inputs.scala-cli-sha256 }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-scala.sh"

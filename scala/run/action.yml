@@ -1,0 +1,30 @@
+name: Scala task
+description: Runs the format check, the lint or the tests of a Scala project.
+inputs:
+  task:
+    description: Task, one of format, lint, test and coverage.
+    default: test
+  command:
+    description: Command that replaces the default command of the task.
+    default: ""
+  working-directory:
+    description: Project directory.
+    default: .
+  build-tool:
+    description: Build tool, one of scala-cli, sbt and mill. It selects the default command.
+    default: scala-cli
+  scala-version:
+    description: Scala version for Scala CLI. If it is empty, Scala CLI uses the version of the project.
+    default: "3.10.1"
+runs:
+  using: composite
+  steps:
+    - name: Run the task
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TASK: ${{ inputs.task }}
+        COMMAND: ${{ inputs.command }}
+        BUILD_TOOL: ${{ inputs.build-tool }}
+        SCALA_VERSION: ${{ inputs.scala-version }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/run-scala.sh" "$TASK"

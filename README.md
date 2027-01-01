@@ -9,7 +9,7 @@ This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
 ## Status
 
 The repository is in setup. The workflows and actions come from the issues of this repository.
-Available: [TypeScript](docs/typescript.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
+Available: [TypeScript](docs/typescript.md), [Scala](docs/scala.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
 and the [Sandcastle stale-work check](docs/stale-work.md).
 The first release is `v1.0.0`. Until that release, do not call this repository from a project.
 
@@ -81,7 +81,8 @@ See [docs/gate-job.md](docs/gate-job.md) to add jobs, change branch protection o
 Each check is one script in this repository.
 The composite action runs the script in GitHub Actions.
 A private repository with a local merge gate runs the same script at the same tag in its Sandcastle container.
-See [docs/typescript.md](docs/typescript.md#local-gate) for the TypeScript CRAP script.
+See [docs/typescript.md](docs/typescript.md#local-gate) for the TypeScript CRAP script
+and [docs/scala.md](docs/scala.md#local-gate) for the Scala scripts.
 
 ## Development
 
@@ -101,7 +102,7 @@ The CI jobs and the precommit script run the same scripts:
 | `test` | `scripts/check-test.sh` | |
 | `crap` | `scripts/check-crap.sh [directory]` | `CRAP_THRESHOLD` (default `6`), `CRAP_SOURCES` (default `src scripts`) |
 
-`scripts/ensure-tool.sh` supplies the pinned version of actionlint, zizmor and shellcheck.
+`scripts/ensure-tool.sh` supplies the pinned version of actionlint, zizmor, shellcheck, Scala CLI, sbt and crap4s.
 If `PATH` has a different version, the script downloads the pinned release into `.tools/` and checks its SHA-256.
 Set `TOOLS_DIR` to change the cache directory.
 For a different release, set both the version and the archive checksum, for example `SHELLCHECK_VERSION` and `SHELLCHECK_SHA256`.
@@ -120,6 +121,7 @@ See [docs/protect-main.md](docs/protect-main.md) for the options.
 
 - [docs/PRD.md](docs/PRD.md): goal, scope and decisions.
 - [docs/typescript.md](docs/typescript.md): inputs of the TypeScript workflow and actions.
+- [docs/scala.md](docs/scala.md): inputs of the Scala workflow and actions.
 - [docs/dependabot-auto-merge.md](docs/dependabot-auto-merge.md): sample caller, inputs and behaviour of the auto-merge workflow.
 - [docs/release.md](docs/release.md): sample caller, inputs and behaviour of the release workflow.
 - [docs/stale-work.md](docs/stale-work.md): sample caller, inputs and behaviour of the stale-work check.

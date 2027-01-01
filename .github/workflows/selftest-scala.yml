@@ -1,0 +1,68 @@
+name: Self-test Scala
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/scala-ci.yml
+    with:
+      working-directory: fixtures/scala
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/scala-ci.yml
+    with:
+      working-directory: fixtures/scala
+      scala-version: ""
+      java-version: "21"
+      run-format: false
+      lint-command: scala-cli compile --test . -O -Werror
+      extra-setup-command: echo ready > setup-note.log
+      extra-command: grep ready setup-note.log
+      crap-threshold: 4
+      crap4s-version: v0.2.0
+      crap4s-sha256: 48a146053afdfd4e23a09c726251cf273d171aae87ab342467168db4ea73b1bd
+      timeout-minutes: 10
+
+  # The format and lint defaults of sbt and Mill need plugins in the project. The sample projects do not have them.
+  sbt:
+    uses: ./.github/workflows/scala-ci.yml
+    with:
+      working-directory: fixtures/scala-sbt
+      build-tool: sbt
+      run-format: false
+      run-lint: false
+
+  mill:
+    uses: ./.github/workflows/scala-ci.yml
+    with:
+      working-directory: fixtures/scala-mill
+      build-tool: mill
+      extra-setup-command: |
+        curl -fsSL --retry 3 -o mill https://repo1.maven.org/maven2/com/lihaoyi/mill-dist/1.4.2/mill-dist-1.4.2-mill.sh
+        echo "1eb8541b2723003556616d9f368f22acd2b6cb1aa8185cf6d875699202a79593  mill" | sha256sum --check
+        chmod +x mill
+      run-format: false
+      run-lint: false
+
+  # The sample project has units with the scores 4 and 6. This job also shows that the local gate works without an action.
+  threshold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./scala/setup
+      - name: Make the coverage data
+        working-directory: fixtures/crap/scala
+        run: bash ../../../scripts/run-scala.sh coverage
+      - name: Compare the exit code for each threshold
+        run: bash scripts/selftest-crap-scala.sh fixtures/crap/scala

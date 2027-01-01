@@ -1,0 +1,21 @@
+name: Stale work
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Two runs at the same time can open two alert issues.
+concurrency:
+  group: stale-work
+
+jobs:
+  stale-work:
+    uses: ./.github/workflows/sandcastle-stale-work.yml
+    permissions:
+      issues: write
+      pull-requests: read
+      checks: read
+      contents: read

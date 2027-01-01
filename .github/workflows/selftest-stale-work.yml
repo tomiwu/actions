@@ -1,0 +1,20 @@
+name: Self-test stale work
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  # A short time makes the job read the checks of the open pull requests.
+  dry-run:
+    uses: ./.github/workflows/sandcastle-stale-work.yml
+    permissions:
+      issues: write
+      pull-requests: read
+      checks: read
+      contents: read
+    with:
+      dry-run: true
+      stale-hours: 0.01
+      timeout-minutes: 5

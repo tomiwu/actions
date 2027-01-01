@@ -9,7 +9,8 @@ This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
 ## Status
 
 The repository is in setup. The workflows and actions come from the issues of this repository.
-Available: [TypeScript](docs/typescript.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md) and [release](docs/release.md).
+Available: [TypeScript](docs/typescript.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
+and the [Sandcastle stale-work check](docs/stale-work.md).
 The first release is `v1.0.0`. Until that release, do not call this repository from a project.
 
 ## What is shared
@@ -121,6 +122,7 @@ See [docs/protect-main.md](docs/protect-main.md) for the options.
 - [docs/typescript.md](docs/typescript.md): inputs of the TypeScript workflow and actions.
 - [docs/dependabot-auto-merge.md](docs/dependabot-auto-merge.md): sample caller, inputs and behaviour of the auto-merge workflow.
 - [docs/release.md](docs/release.md): sample caller, inputs and behaviour of the release workflow.
+- [docs/stale-work.md](docs/stale-work.md): sample caller, inputs and behaviour of the stale-work check.
 - [docs/gate-job.md](docs/gate-job.md): the stable `gate` job in a caller.
 - [docs/protect-main.md](docs/protect-main.md): options and behaviour of the branch protection script.
 - [docs/overview.md](docs/overview.md): structure and call pattern.

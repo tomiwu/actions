@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
 import { checkJobs, protectMain } from "../scripts/protect-main.ts";
-import { makeRepo, repoRoot, runScript } from "./helpers.ts";
+import { makeRepo, repoRoot, run, runScript } from "./helpers.ts";
 
 const ciText = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
 const protection = (...contexts: string[]) => ({
@@ -18,12 +18,11 @@ const protection = (...contexts: string[]) => ({
 interface Fake {
   workflow?: string;
   current?: string;
-  existing?: string[];
+  existing?: object;
   fail?: { on: string; stderr: string };
 }
 
-/** Runs the logic with a fake `gh` and records each call. */
-function protect(args: string[], { workflow = "jobs: { gate: }", current = "owner/sample", existing = [], fail }: Fake = {}) {
+function protect(args: string[], { workflow = "jobs: { gate: }", current = "owner/sample", existing, fail }: Fake = {}) {
   const calls: string[] = [];
   const bodies: unknown[] = [];
   const text = protectMain(args, (ghArgs, input) => {
@@ -35,7 +34,7 @@ function protect(args: string[], { workflow = "jobs: { gate: }", current = "owne
     if (input) bodies.push(JSON.parse(input));
     if (call.startsWith("repo view")) return `${current}\n`;
     if (call.includes("/contents/")) return workflow;
-    return JSON.stringify({ protection: { required_status_checks: { contexts: existing } } });
+    return JSON.stringify({ protection: { required_status_checks: existing } });
   });
   return { text, calls, bodies };
 }
@@ -52,8 +51,8 @@ test("no arguments protect main of the current repository with the check gate", 
   expect(text).toContain("owner/sample");
 });
 
-test("no arguments require all CI jobs of this repository, because it has no gate job", () => {
-  const { bodies } = protect([], { workflow: ciText, current: "tomiwu/actions" });
+test.each(["tomiwu/actions", "Tomiwu/Actions"])("no arguments require all CI jobs of %s", (current) => {
+  const { bodies } = protect([], { workflow: ciText, current });
   expect(bodies).toEqual([protection(...Object.keys(parse(ciText).jobs))]);
 });
 
@@ -77,12 +76,27 @@ test("an empty workflow option permits a check that is not a job of one workflow
 });
 
 test("keep-existing adds the given checks to the checks that are already set", () => {
-  const { bodies } = protect(["--keep-existing"], { existing: ["old", "gate"] });
+  const { bodies } = protect(["--keep-existing"], { existing: { contexts: ["old"] } });
   expect(bodies).toEqual([protection("old", "gate")]);
 });
 
+test("keep-existing keeps the source of each check and adds only new names", () => {
+  const existing = {
+    contexts: ["old", "gate"],
+    checks: [{ context: "old", app_id: null }, { context: "gate", app_id: 42 }],
+  };
+  const { bodies } = protect(["--keep-existing", "--checks", "gate,lint", "--workflow", ""], { existing });
+  expect(bodies).toEqual([{
+    ...protection(),
+    required_status_checks: {
+      strict: true,
+      checks: [{ context: "old", app_id: -1 }, { context: "gate", app_id: 42 }, { context: "lint" }],
+    },
+  }]);
+});
+
 test("the existing checks are replaced without keep-existing", () => {
-  expect(protect([], { existing: ["old"] }).bodies).toEqual([protection("gate")]);
+  expect(protect([], { existing: { contexts: ["old"] } }).bodies).toEqual([protection("gate")]);
 });
 
 test("keep-existing accepts a branch with no protection", () => {
@@ -97,11 +111,14 @@ test("keep-existing changes nothing when it cannot read the existing checks", ()
 });
 
 test.each([
+  ["repository", "repo view"],
+  ["workflow", "/contents/"],
+  ["existing checks", "/branches/main"],
   ["protection", "--method PUT"],
   ["auto-merge", "--method PATCH"],
 ])("HTTP 403 for the %s gives the missing scope and the reply of GitHub", (_name, on) => {
   const fail = { on, stderr: "gh: Resource not accessible by personal access token (HTTP 403)" };
-  const run = () => protect([], { fail });
+  const run = () => protect(["--keep-existing"], { fail });
   expect(run).toThrow(/Missing scope: "Administration".*"repo"/);
   expect(run).toThrow("Resource not accessible");
 });
@@ -112,11 +129,19 @@ test("a different API error does not give a missing scope", () => {
   expect(run).not.toThrow("Missing scope");
 });
 
+test("the script removes a token from a GitHub error even if it is not in the environment", () => {
+  const token = ["github", "pat", "a".repeat(32)].join("_");
+  const fail = { on: "PUT", stderr: `gh: Access denied for ${token} (HTTP 403)` };
+  expect(() => protect([], { fail })).toThrow("Access denied for [REDACTED] (HTTP 403)");
+});
+
 test.each([
   [["--checks", " , "], "--checks"],
   [["--repo", "sample"], "--repo"],
   [["--repo", "a/b?c"], "--repo"],
+  [["--repo", "owner/.."], "--repo"],
   [["--branch", ""], "--branch"],
+  [["--branch", ".."], "--branch"],
   [["--check", "gate"], "--check"],
   [["--checks"], "--checks"],
   [["gate"], "gate"],
@@ -129,6 +154,11 @@ test("a workflow that gh cannot read is an error with the name of the option", (
   expect(run).toThrow(/ci\.yml.*--workflow.*Not Found/);
 });
 
+test("the workflow path cannot change the query for the branch", () => {
+  const { calls } = protect(["--workflow", ".github/workflows/build#1.yml"]);
+  expect(calls[1]).toContain("/contents/.github/workflows/build%231.yml?ref=main");
+});
+
 test.each([
   ["a job that does not exist", "jobs: { test: }"],
   ["a key outside jobs", "env: { gate: }\njobs: { test: }"],
@@ -138,24 +168,24 @@ test.each([
   expect(() => checkJobs(workflow, ["gate"])).toThrow("gate");
 });
 
-// The commands below run the shell script, in the same way as a person or the loop.
 const fakeGh = `#!/usr/bin/env bash
 echo "$*" >> "$GH_LOG"
 case "$*" in
-  "repo view"*) git rev-parse --git-dir > /dev/null && echo owner/sample ;;
+  "repo view"*) git rev-parse --git-dir > /dev/null && echo "\${GH_REPO:-owner/sample}" ;;
   *contents*) echo "jobs: { gate: }" ;;
-  *PUT*) cat > "$GH_BODY"; [[ -z "$GH_DENY" ]] || { echo "gh: Resource not accessible by personal access token (HTTP 403)" >&2; exit 1; } ;;
+  *PUT*) cat > "$GH_BODY"; [[ -z "$GH_DENY" ]] || { echo "gh: Access denied (HTTP 403) $GH_TOKEN" >&2; exit 1; } ;;
 esac
 `;
 
-function runProtect(args: string[], { checkout = true, deny = "" } = {}) {
+function runProtect(args: string[], { checkout = true, deny = "", remote = "", repo = "" } = {}) {
   const root = makeRepo({ "bin/gh": fakeGh, log: "", body: "" });
   if (!checkout) rmSync(join(root, ".git"), { recursive: true });
+  if (remote) expect(run("git", ["remote", "add", "origin", remote], {}, root).status).toBe(0);
   const result = runScript("protect-main.sh", args, {
     PATH: `${join(root, "bin")}:${process.env.PATH}`, GH_LOG: join(root, "log"), GH_BODY: join(root, "body"),
-    GH_DENY: deny, GH_TOKEN: "fake-token-value",
+    GH_DENY: deny, GH_REPO: repo, GH_TOKEN: "fake-token-value",
   }, root);
-  expect(result.output).not.toContain("fake-token-value");
+  expect(result.output.includes("fake-token-value"), "Token in the script output").toBe(false);
   return { ...result, log: readFileSync(join(root, "log"), "utf8"), body: readFileSync(join(root, "body"), "utf8") };
 }
 
@@ -184,8 +214,17 @@ test("a dry run with keep-existing tells that the existing checks are not in the
   expect(result.log).toBe("");
 });
 
-test("the script protects the repository of the checkout of the caller", () => {
-  const result = runProtect([]);
+test.each(["https://github.com/tomiwu/actions.git", "git@github.com:tomiwu/actions"])(
+  "a dry run uses the local remote %s without a GitHub request", (remote) => {
+    const result = runProtect(["--dry-run"], { remote });
+    expect(result.log).toBe("");
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.output)).toEqual(protection(...Object.keys(parse(ciText).jobs)));
+  },
+);
+
+test("the script protects the checkout even when GH_REPO names a different repository", () => {
+  const result = runProtect([], { repo: "owner/other" });
   expect(result.status, result.output).toBe(0);
   expect(result.log).toContain("repos/owner/sample/branches/main/protection");
   expect(JSON.parse(result.body)).toEqual(protection("gate"));

@@ -1,4 +1,3 @@
-// Line coverage of each unit, from an LCOV report.
 import { coveredRatio, type Range } from "./coverage.ts";
 
 interface FunctionRecord {
@@ -12,27 +11,43 @@ export interface LcovFile {
   functions: FunctionRecord[];
 }
 
-type Add = (file: LcovFile, number: number, text: string) => void;
+type Add = (file: LcovFile, match: RegExpExecArray) => void;
 
-// Each record has a pattern with a number and a text. All other record types are not necessary for the score.
-const RECORDS: Record<string, [RegExp, Add]> = {
-  DA: [/^DA:(\d+),(\d+)(?:,.*)?$/, (file, line, hits) => file.lines.set(line, Number(hits))],
-  FN: [/^FN:(\d+),(?:\d+,)?(.+)$/, (file, line, name) => file.functions.push({ name, line })],
-  FNDA: [/^FNDA:(\d+),(.+)$/, setHits],
-};
+const RECORDS = new Map<string, [RegExp, Add]>([
+  ["DA", [/^DA:(\d+),(\d+)(?:,.*)?$/, addLine]],
+  ["FN", [/^FN:(\d+),(?:\d+,)?(.+)$/, addFunction]],
+  ["FNDA", [/^FNDA:(\d+),(.+)$/, setHits]],
+]);
 
-// The FN records and the FNDA records have the same order. Thus two functions can have the same name.
-function setHits(file: LcovFile, hits: number, name: string) {
-  const record = file.functions.find((entry) => entry.name === name && entry.hits === undefined);
-  if (!record) throw new Error(`there is no FN record for the LCOV record FNDA:${hits},${name}`);
-  record.hits = hits;
+function numberField(record: RegExpExecArray, index: number, minimum: number) {
+  const value = Number(record[index]);
+  if (!Number.isSafeInteger(value) || value < minimum) throw new Error(`invalid LCOV record ${record[0]}`);
+  return value;
+}
+
+function addLine(file: LcovFile, record: RegExpExecArray) {
+  const line = numberField(record, 1, 1);
+  if (file.lines.has(line)) throw new Error(`duplicate LCOV record ${record[0]}`);
+  file.lines.set(line, numberField(record, 2, 0));
+}
+
+function addFunction(file: LcovFile, record: RegExpExecArray) {
+  file.functions.push({ line: numberField(record, 1, 1), name: record[2]! });
+}
+
+// Match repeated function names in declaration order.
+function setHits(file: LcovFile, record: RegExpExecArray) {
+  const fn = file.functions.find((entry) => entry.name === record[2] && entry.hits === undefined);
+  if (!fn) throw new Error(`there is no FN record for the LCOV record ${record[0]}`);
+  fn.hits = numberField(record, 1, 0);
 }
 
 export function parseLcov(text: string): Map<string, LcovFile> {
   const files = new Map<string, LcovFile>();
   let current: LcovFile | undefined;
   for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith("SF:")) current = addFile(files, line.slice(3));
+    if (line === "end_of_record") current = undefined;
+    else if (line.startsWith("SF:")) current = addFile(files, line.slice(3));
     else addRecord(current, line);
   }
   return files;
@@ -46,12 +61,12 @@ function addFile(files: Map<string, LcovFile>, path: string): LcovFile {
 }
 
 function addRecord(file: LcovFile | undefined, line: string) {
-  const [type] = line.split(":", 1);
-  if (!Object.hasOwn(RECORDS, type!)) return;
-  const [pattern, add] = RECORDS[type!]!;
+  const record = RECORDS.get(line.split(":", 1)[0]!);
+  if (!record) return;
+  const [pattern, add] = record;
   const match = pattern.exec(line);
   if (!file || !match) throw new Error(`invalid LCOV record ${line}`);
-  add(file, Number(match[1]), match[2]!);
+  add(file, match);
 }
 
 interface LcovUnit {
@@ -59,7 +74,8 @@ interface LcovUnit {
   body: Range;
 }
 
-export function lcovCoverage(units: readonly LcovUnit[], file: LcovFile): number[] {
+export function lcovCoverage(units: readonly LcovUnit[], file: LcovFile): number[] | undefined {
+  if (file.lines.size === 0) return undefined;
   const hits = functionHits(units, file.functions);
   return units.map((unit, index) => (hits[index] === 0 ? 0 : coveredRatio(unitLines(unit, units, file.lines))));
 }
@@ -67,12 +83,9 @@ export function lcovCoverage(units: readonly LcovUnit[], file: LcovFile): number
 // The units and the FN records are in source order. An FN line is between the first line of its unit and the body.
 function functionHits(units: readonly LcovUnit[], functions: readonly FunctionRecord[]) {
   const hits: (number | undefined)[] = [];
-  const found = new Set<number>();
   for (const { line, hits: count } of functions) {
-    const index = units.findIndex((unit, i) => !found.has(i) && unit.line <= line && line <= unit.body.start.line);
-    if (index < 0) continue;
-    found.add(index);
-    hits[index] = count;
+    const index = units.findIndex((unit, i) => !(i in hits) && unit.line <= line && line <= unit.body.start.line);
+    if (index >= 0) hits[index] = count;
   }
   return hits;
 }

@@ -23,13 +23,21 @@ test("functions with the same name keep their own hits", () => {
   expect(functions.map(({ hits }) => hits)).toEqual([0, 4]);
 });
 
-test.each(["DA:1,-1", "DA:1", "DA:x,1", "DA:1,", "FN:f", "FNDA:-1,f", "FNDA:1,unknown"])("the record %s is an error", (line) => {
+test.each([
+  "DA:1,-1", "DA:1", "DA:x,1", "DA:1,", "DA:0,1", "DA:9007199254740992,1", "DA:1,9007199254740992",
+  "FN:f", "FN:0,f", "FNDA:-1,f", "FNDA:1,unknown",
+])("the record %s is an error", (line) => {
   expect(() => parseOne(line)).toThrow(line);
 });
 
-test("a record before the first file and a repeated file are errors", () => {
+test("a record outside a file section is an error", () => {
   expect(() => parseLcov("DA:1,1\n")).toThrow("DA:1,1");
+  expect(() => parseLcov(report("DA:1,0") + "DA:1,1\n")).toThrow("DA:1,1");
+});
+
+test("a repeated file or line cannot replace the original count", () => {
   expect(() => parseLcov(report() + report())).toThrow("src/a.ts");
+  expect(() => parseOne("DA:1,0", "DA:1,1")).toThrow("DA:1,1");
 });
 
 test("the coverage of a unit is the ratio of its covered lines", () => {

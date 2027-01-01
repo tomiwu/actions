@@ -53,12 +53,10 @@ test("each job installs the project, runs the extra setup and then its command",
   }
 });
 
-// A value that the workflow does not pass on is a parameter without an effect.
 test("the workflow passes each input of the actions and uses each of its own inputs", () => {
   const [, install] = workflow.jobs.test.steps;
   expect(Object.keys(install.with)).toEqual(Object.keys(setup.inputs));
   const passed = Object.keys(workflow.jobs.crap.steps[3].with);
-  // The Node.js version of the CRAP script does not depend on the version of the caller.
   expect(passed).toEqual(Object.keys(crap.inputs).filter((name) => name !== "node-version"));
   const jobs = JSON.stringify(workflow.jobs);
   for (const name of Object.keys(workflow.on.workflow_call.inputs)) expect(jobs).toContain(`inputs.${name}`);
@@ -74,8 +72,7 @@ test("the packages that the CRAP action installs include the compiler", () => {
   expect(Object.keys(load("package.json").dependencies)).toEqual(["typescript"]);
 });
 
-// Each fake tool prints its name and its arguments. `yarn --version` prints the version from the test.
-const fakeTool = '#!/bin/sh\n[ "$1" = --version ] && { echo "$YARN"; exit; }\necho "$(basename "$0") $*"\n';
+const fakeTool = '#!/bin/sh\n[ "$1" = --version ] && { echo "$YARN"; exit "${VERSION_STATUS:-0}"; }\necho "$(basename "$0") $*"\n';
 
 function install(env: Record<string, string>) {
   const tools = Object.fromEntries(["npm", "pnpm", "yarn", "corepack"].map((name) => [name, fakeTool]));
@@ -99,9 +96,19 @@ test("an unknown package manager and a failed install are errors", () => {
   expect(install({ INSTALL_COMMAND: "false; echo no" })).toEqual({ status: 1, output: "" });
 });
 
+test("a failed Yarn version check stops the default install only", () => {
+  const env = { PACKAGE_MANAGER: "yarn", VERSION_STATUS: "3" };
+  expect(install(env)).toEqual({ status: 3, output: "corepack enable\n" });
+  expect(install({ ...env, INSTALL_COMMAND: "echo custom" })).toEqual({ status: 0, output: "corepack enable\ncustom\n" });
+});
+
 test.each([
   ["npm run test", "run test -- --coverage"],
+  ["./npm test", "test -- --coverage"],
   ["npm run test\n", "run test -- --coverage"],
+  ["npm\ttest", "test -- --coverage"],
+  ["npm test --\t--bail", "test -- --bail --coverage"],
+  ["npm test;\n", "test -- --coverage"],
   ["npm test -- --bail", "test -- --bail --coverage"],
   ["true && npm test", "test -- --coverage"],
   ["CI=1 npm test", "test -- --coverage"],
@@ -109,8 +116,9 @@ test.each([
   ["npm --version && pnpm exec vitest run", "exec vitest run --coverage"],
 ])("the default coverage command for %j", (command, args) => {
   const tool = '#!/bin/sh\n[ "$1" = --version ] || echo "$*"\n';
-  const PATH = `${makeRepo({ npm: tool, pnpm: tool })}:${process.env.PATH}`;
-  expect(runScript("coverage-typescript.sh", [], { PATH, TEST_COMMAND: command })).toEqual({ status: 0, output: `${args}\n` });
+  const root = makeRepo({ npm: tool, pnpm: tool });
+  const env = { PATH: `${root}:${process.env.PATH}`, TEST_COMMAND: command };
+  expect(runScript("coverage-typescript.sh", [], env, root)).toEqual({ status: 0, output: `${args}\n` });
 });
 
 test("the coverage command of the caller replaces the default, and its failure is a failure", () => {

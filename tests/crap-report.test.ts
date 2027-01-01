@@ -23,6 +23,15 @@ test("a score equal to the threshold fails and a score below it passes", () => {
   expect(report.text).toMatch(/ok .*below/);
 });
 
+test.each([{ line: 0, column: 0 }, { line: 1, column: -1 }, { line: 1.5, column: 0 }])(
+  "an invalid statement position %j cannot silently remove a statement",
+  (start) => {
+    const body = { start: { line: 1, column: 0 }, end: { line: 3, column: 0 } };
+    const statementMap = { 0: { start, end: body.end } };
+    expect(() => unitCoverage([{ body }], { statementMap, s: { 0: 0 } })).toThrow("position");
+  },
+);
+
 test("a statement belongs to the innermost unit that contains it", () => {
   const range = (a: number, b: number) => ({ start: { line: a, column: 0 }, end: { line: b, column: 0 } });
   const outer = { body: range(1, 10) };

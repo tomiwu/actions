@@ -1,4 +1,3 @@
-// Statement coverage of each unit, from the Istanbul JSON report.
 export interface Position {
   line: number;
   column: number;
@@ -14,16 +13,25 @@ export interface FileCoverage {
   s: Record<string, number>;
 }
 
-// In source order, the last match is the innermost unit.
-export function unitCoverage(units: readonly { body: Range }[], file: FileCoverage): number[] {
+export function unitCoverage(units: readonly { body: Range }[], file: FileCoverage): number[] | undefined {
+  const statements = Object.entries(file.statementMap);
+  if (statements.length === 0) return undefined;
   const counts = units.map((): (number | undefined)[] => []);
-  for (const [id, statement] of Object.entries(file.statementMap)) {
-    counts[units.findLastIndex((unit) => contains(unit.body, statement.start))]?.push(file.s[id]);
+  for (const [id, { start }] of statements) {
+    checkPosition(start);
+    // In source order, the last match is the innermost unit.
+    const index = units.findLastIndex((unit) => contains(unit.body, start));
+    counts[index]?.push(file.s[id]);
   }
   return counts.map(coveredRatio);
 }
 
-/** The ratio of the counts above 0. A unit without a count has no coverage. */
+function checkPosition({ line, column }: Position) {
+  if (!Number.isSafeInteger(line) || line < 1 || !Number.isSafeInteger(column) || column < 0) {
+    throw new Error("invalid statement position in the coverage report");
+  }
+}
+
 export function coveredRatio(counts: readonly (number | undefined)[]): number {
   return counts.length === 0 ? 0 : counts.filter(wasCovered).length / counts.length;
 }

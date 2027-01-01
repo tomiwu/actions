@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# Makes the coverage report of a TypeScript project in the current directory.
-# COVERAGE_COMMAND: the command. If it is empty, the script runs TEST_COMMAND with the option --coverage.
 set -euo pipefail
 
-command="${COVERAGE_COMMAND:-}"
-if [ -z "$command" ]; then
-  tests="${TEST_COMMAND:-npm run test}"
-  tests="${tests%"${tests##*[![:space:]]}"}"
-  # npm needs `--` before the options of a script. The other package managers do not.
-  last=" ${tests##*[;&|$'\n']} "
-  separator=''
-  if [[ "$last" == *' npm '* && "$last" != *' -- '* ]]; then separator=' --'; fi
-  command="$tests$separator --coverage"
+if [[ -n ${COVERAGE_COMMAND:-} ]]; then exec bash -eo pipefail -c "$COVERAGE_COMMAND"; fi
+
+shopt -s extglob
+tests=${TEST_COMMAND:-npm run test}
+tests=${tests%%+([[:space:]])}
+tests=${tests%;}
+last=" ${tests##*[;&|$'\n']} "
+if [[ $last =~ [[:space:]/]npm[[:space:]] && ! $last =~ [[:space:]]--[[:space:]] ]]; then
+  tests+=' --'
 fi
-exec bash -eo pipefail -c "$command"
+exec bash -eo pipefail -c "$tests --coverage"

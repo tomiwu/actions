@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { globSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { findUnits, withParser, type Unit } from "./complexity.ts";
 import { readCoverage, type CoverageOf } from "./coverage-report.ts";
 import { crapScore, formatReport, type ScoredUnit } from "./report.ts";
 
-/** Exit code 0: pass. 1: a unit fails or the report is empty. 2: the check cannot run. */
 export interface Result {
   code: 0 | 1 | 2;
   text: string;
@@ -45,7 +44,10 @@ function check(args: string[]): Result {
   const values = options(args);
   const { root, sources } = values;
   const threshold = parseThreshold(values.threshold);
-  const patterns = sources.map((source) => `${source}/**/*.{ts,mts,cts,tsx}`);
+  const patterns = sources.map((source) => {
+    const directory = relative(root, resolve(root, source)) || ".";
+    return `${directory}/**/*.{ts,mts,cts,tsx}`;
+  });
   const files = globSync(patterns, { cwd: root }).filter((file) => !NOT_SOURCE.test(file)).sort();
   if (values["list-files"]) return { code: 0, text: files.join("\n") };
   if (files.length === 0) {

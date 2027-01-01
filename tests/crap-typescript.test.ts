@@ -6,7 +6,6 @@ import { makeRepo, repoRoot, run } from "./helpers.ts";
 // One unit with complexity 5 on lines 1 to 3. With full coverage its CRAP score is 5.
 const SOURCE = "export function five(a: number, b: number) {\n  return a ? 1 : b ? 2 : a > b ? 3 : b > 9 ? 4 : 5;\n}\n";
 
-/** Runs the script outside Actions, as a local gate does. */
 function crap(root: string, ...args: string[]) {
   return run("node", [join(repoRoot, "scripts/crap-typescript.mts"), ...args], {}, root);
 }
@@ -39,10 +38,26 @@ test.each([["Istanbul JSON", json], ["LCOV", lcov]])("%s: a score below the thre
   expect(uncovered.status).toBe(1);
 });
 
+test("the script resolves relative paths in Istanbul JSON from the project directory", () => {
+  const root = project("coverage-final.json", () =>
+    JSON.stringify({ "src/a.ts": { statementMap: { 0: statement }, s: { 0: 1 } } }));
+  expect(crap(root, "--threshold", "6").status).toBe(0);
+});
+
 test.each([
-  ["no units", project.bind(null, "coverage-final.json", () => "{}", "export const a = 1;\n")],
-  ["an empty JSON report", project.bind(null, "coverage-final.json", () => "{}")],
-  ["an empty LCOV report", project.bind(null, "lcov.info", () => "")],
+  ["coverage-final.json", (file: string) => JSON.stringify({ [file]: { statementMap: {}, s: {} } })],
+  ["lcov.info", () => "SF:src/a.ts\nend_of_record\n"],
+])("a file entry without measurements in %s cannot pass the gate", (name, report) => {
+  const root = project(name, report, "export function one() { return 1; }\n");
+  expect(crap(root, "--threshold", "6")).toMatchObject({
+    status: 2, output: expect.stringContaining("no coverage data for src/a.ts"),
+  });
+});
+
+test.each([
+  ["no units", () => project("coverage-final.json", () => "{}", "export const a = 1;\n")],
+  ["an empty JSON report", () => project("coverage-final.json", () => "{}")],
+  ["an empty LCOV report", () => project("lcov.info", () => "")],
   ["no TypeScript files", () => makeRepo({ "lib/a.js": "" })],
   ["no report", () => makeRepo({ "src/a.ts": SOURCE })],
 ])("the check fails with %s", (_name, make) => {

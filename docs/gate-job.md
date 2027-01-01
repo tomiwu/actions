@@ -1,14 +1,12 @@
 # Gate job
 
-This document tells you how to add the stable final job `gate` to a caller.
-The job `gate` needs all other jobs of the CI workflow. It is the only required check.
+Make `gate` the final job in the caller's CI workflow. It is the only required check.
 
 ## Why
 
 A job of a reusable workflow gets the check name `<caller job> / <called job>`, for example `ci / test`.
-The name changes when the caller job or the called job gets a different name.
-If `ci / test` is a required check, each such change makes a change of the branch protection necessary.
-The name `gate` stays the same. Thus the required checks stay the same also.
+If you rename either job, the check name changes.
+If you require only `gate`, you can rename those jobs without a change to branch protection.
 
 ## Example
 
@@ -41,38 +39,61 @@ jobs:
         run: '[[ "$RESULTS" =~ ^success( success)*$ ]]'
 ```
 
-- `if: always()` is necessary. Without it, GitHub skips `gate` when `ci` fails. GitHub accepts a skipped job as a green required check.
-- `gate` is green only when each needed job has the result `success`. The results `failure`, `cancelled` and `skipped` make it red.
-- Do not set `name` on the job `gate`. The name replaces the job id as the check name.
-- Do not use `paths` or `branches` filters that skip the workflow for a pull request. Then `gate` does not start, and the pull request cannot merge.
+- Keep `if: always()`. Without it, GitHub skips `gate` when `ci` fails. GitHub accepts a skipped job as a successful required check.
+- Each job in `needs` must have the result `success`. The results `failure`, `cancelled` and `skipped` fail this check.
+- Do not set `name` on `gate`. GitHub uses that name instead of the job ID.
+- Do not use filters that skip the workflow for a pull request. If `gate` does not start, the pull request cannot merge.
 
-### Jobs that are off
-
-To set a shared job to off, use an input of the shared workflow, for example `run-crap: false`.
-GitHub then skips only the called job `ci / crap`. The result of `ci` is `success` when the other called jobs are green, and `gate` is green.
-
-`gate` has no exception for a caller job. If a caller job in `needs` is skipped, `gate` is red.
-If a caller job is not always necessary, put the condition on its steps and not on the job. Then the job runs and has the result `success`.
+To disable a job inside the shared workflow, use its input. For example, set `run-crap: false` under `ci.with`.
+GitHub skips `ci / crap`. The result of `ci` is still `success` if the other jobs pass.
 
 ## More caller jobs
 
-Put each job of the caller in `needs`. The other lines of `gate` stay the same:
+List each caller job in `needs`. For example, to require both `ci` and `web`, change only `needs` to `needs: [ci, web]`.
+`gate` cannot check a job in a different workflow or a job that is not in `needs`.
+
+If an input can disable a caller job, check that job separately.
+In this example, only a manual run with `skip-web` set to `true` can skip `web`.
+Pull requests and pushes to `main` require both jobs.
 
 ```yaml
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip-web:
+        type: boolean
+        default: false
+permissions:
+  contents: read
 jobs:
   ci:
     uses: tomiwu/actions/.github/workflows/typescript-ci.yml@v1
-  package:
-    runs-on: ubuntu-24.04
-    steps:
-      - run: echo "Build the package here"
+  web:
+    if: ${{ !inputs.skip-web }}
+    uses: tomiwu/actions/.github/workflows/typescript-ci.yml@v1
+    with:
+      working-directory: web
   gate:
-    needs: [ci, package]
-    # The other lines are the same as in the example.
+    needs: [ci, web]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check both results
+        env:
+          CI_RESULT: ${{ needs.ci.result }}
+          WEB_RESULT: ${{ needs.web.result }}
+          SKIP_WEB: ${{ inputs.skip-web }}
+        run: |
+          test "$CI_RESULT" = success
+          [[ "$WEB_RESULT" == success || ( "$WEB_RESULT" == skipped && "$SKIP_WEB" == true ) ]]
 ```
 
-`gate` does not see a job that is not in `needs`. Such a job can fail and the pull request can merge.
-`needs` can contain only jobs of the same workflow file.
+If you add another job to this version, add it to `needs` and check its result in the step.
 
 ## Change the branch protection
 
@@ -90,27 +111,31 @@ Use this sequence when a caller moves from its old checks to `gate`. The branch 
 Between steps 3 and 4, other open pull requests do not have the check `gate` and cannot merge.
 After step 4, update their branches from `main`.
 
-These commands do steps 3 and 5 for branch protection. They need `gh` with branch administration access.
-Replace `OWNER/REPO`, and replace `lint` and `test` with the old check names:
+For branch protection, use `gh` with branch administration access. Replace `OWNER/REPO` in each command block.
+For a ruleset, change the required checks in the ruleset in the same sequence.
+
+Step 3: Add `gate`. Check that the list still contains the old names.
 
 ```bash
 checks=repos/OWNER/REPO/branches/main/protection/required_status_checks/contexts
-# Step 3: add gate.
 gh api --method POST "$checks" -f 'contexts[]=gate'
-# Step 5: remove the old checks.
-gh api --method DELETE "$checks" -f 'contexts[]=lint' -f 'contexts[]=test'
-# Show the required checks.
 gh api "$checks"
 ```
 
-If the caller uses a ruleset, change the required checks in the ruleset in the same sequence.
+Do not use `scripts/protect-main.sh` for step 3. It replaces the protection settings and requires `gate` on `main`.
 
-Do not use `scripts/protect-main.sh` for step 3. It replaces all protection settings, and it stops when `gate` is not yet in the workflow on `main`.
+Step 5: Wait until the migration pull request has merged and `gate` is green on `main`.
+Then remove the old checks. Replace `lint` and `test` with the old check names.
+
+```bash
+checks=repos/OWNER/REPO/branches/main/protection/required_status_checks/contexts
+gh api --method DELETE "$checks" -f 'contexts[]=lint' -f 'contexts[]=test'
+gh api "$checks"
+```
 
 ## Sandcastle loop
 
-The Sandcastle loop of a caller requires only `gate`. Do not put the names of other jobs in the loop.
-Set the list of required jobs in the loop to `gate` after step 4, when `gate` is on `main`.
+After step 4, set the Sandcastle loop of the caller to require only `gate`.
 
 ## Local gate
 
@@ -121,12 +146,12 @@ A private repository with GATE=local has no required check in GitHub. The loop r
 - The local check report on the pull request has one result with the name `gate`.
 - `gate` is green only when each script has the exit code 0. A script that did not run makes `gate` red.
 
-The name `gate` in `.sandcastle/checks.json` gives this result. In this example, `scripts/precommit.sh` of the caller runs all scripts and stops at the first error:
+In `.sandcastle/checks.json`, keep the caller's `setup` command. Use `"true"` if no setup is necessary.
+In this example, `scripts/precommit.sh` runs all scripts and stops at the first error:
 
 ```json
 {
+  "setup": "true",
   "checks": [["gate", "bash scripts/precommit.sh"]]
 }
 ```
-
-Thus the name of the required result is `gate` with GATE=github and with GATE=local.

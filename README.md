@@ -21,7 +21,7 @@ The first release is `v1.0.0`. Until that release, do not call this repository f
 | CRAP gate | One CRAP script per language. The limit is an input `crap-threshold`. The default is 6. |
 | Dependabot auto-merge | Patch and minor updates merge on green. Major updates get a label and wait. |
 | Release | A tag `v*` makes `SHA256SUMS` and a GitHub Release with generated notes. |
-| Branch protection | A script sets the protection of `main` from parameters. |
+| Branch protection | [A script](docs/protect-main.md) sets the protection of `main` from parameters. |
 | Sandcastle stale-work check | A daily workflow opens one alert issue for stale work. It never restarts anything. |
 
 ## How to call
@@ -113,9 +113,7 @@ The CRAP check scores each function with a body. A nested function is a separate
 Each `if`, `?:`, loop, `case`, `catch`, `&&`, `||` and `??` adds 1 to the complexity.
 
 The host runs `scripts/protect-main.sh` after the CI workflow is on `main`.
-The script needs `gh` with branch administration access. It checks the job names before it changes the settings.
-To use a different repository, branch or workflow, set `PROTECT_REPO`, `PROTECT_BRANCH` or `PROTECT_WORKFLOW`.
-Set `PROTECT_CHECKS` to a list of required check names with a space between each name.
+See [docs/protect-main.md](docs/protect-main.md) for the options.
 
 ## Documents
 
@@ -124,6 +122,7 @@ Set `PROTECT_CHECKS` to a list of required check names with a space between each
 - [docs/dependabot-auto-merge.md](docs/dependabot-auto-merge.md): sample caller, inputs and behaviour of the auto-merge workflow.
 - [docs/release.md](docs/release.md): sample caller, inputs and behaviour of the release workflow.
 - [docs/gate-job.md](docs/gate-job.md): the stable `gate` job in a caller.
+- [docs/protect-main.md](docs/protect-main.md): options and behaviour of the branch protection script.
 - [docs/overview.md](docs/overview.md): structure and call pattern.
 - [GLOSSARY.md](GLOSSARY.md): terms.
 - [docs/adr/](docs/adr/): architecture decisions.

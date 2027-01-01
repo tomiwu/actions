@@ -1,0 +1,86 @@
+# tomiwu/actions
+
+One common GitHub Actions repository for all projects of the owner.
+It holds reusable workflows (`workflow_call`) and composite actions for each language.
+The projects call these workflows. They do not copy them.
+
+This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
+
+## Status
+
+The repository is in setup. The workflows and actions come from the issues of this repository.
+The first release is `v1.0.0`. Until that release, do not call this repository from a project.
+
+## What is shared
+
+| Area | Shared part |
+| --- | --- |
+| CI per language | TypeScript, Scala, Rust, Blood, Kotlin, Swift, Python |
+| Setup per language | Composite actions, for example `tomiwu/actions/typescript/setup@v1` |
+| CRAP gate | One CRAP script per language. The limit is an input `crap-threshold`. The default is 6. |
+| Dependabot auto-merge | Patch and minor updates merge on green. Major updates get a label and wait. |
+| Release | A tag `v*` makes `SHA256SUMS` and a GitHub Release with generated notes. |
+| Branch protection | A script sets the protection of `main` from parameters. |
+| Sandcastle stale-work check | A daily workflow opens one alert issue for stale work. It never restarts anything. |
+
+## How to call
+
+A caller repository writes a short workflow. All behaviour comes from inputs.
+
+```yaml
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: tomiwu/actions/.github/workflows/typescript-ci.yml@v1
+    with:
+      working-directory: .
+      node-version: "24"
+      crap-threshold: 6
+  gate:
+    needs: [ci]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fail unless every shared job succeeded
+        run: test "${{ needs.ci.result }}" = success
+```
+
+A composite action is called as a step:
+
+```yaml
+- uses: tomiwu/actions/typescript/setup@v1
+  with:
+    node-version: "24"
+```
+
+The job `gate` is the only required check in the caller repository.
+Branch protection and the Sandcastle loop require only `gate`.
+See [docs/overview.md](docs/overview.md).
+
+## Versioning
+
+- Each release has a semantic version tag `vX.Y.Z`.
+- The tag `v1` moves to the newest compatible release.
+- Callers pin `@v1`.
+- A breaking change makes `v2`.
+- Each caller adds the Dependabot ecosystem `github-actions`. Dependabot then proposes a pull request for a new major version.
+- Third-party actions in this repository are pinned by full commit SHA. Dependabot updates them.
+
+## Local gate
+
+Each check is one script in this repository.
+The composite action runs the script in GitHub Actions.
+A private repository with a local merge gate runs the same script at the same tag in its Sandcastle container.
+
+## Documents
+
+- [docs/PRD.md](docs/PRD.md): goal, scope and decisions.
+- [docs/overview.md](docs/overview.md): structure and call pattern.
+- [GLOSSARY.md](GLOSSARY.md): terms.
+- [docs/adr/](docs/adr/): architecture decisions.

@@ -1,0 +1,5 @@
+.sandcastle/.env
+node_modules/
+coverage/
+*.log
+/oom

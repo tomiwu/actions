@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
-import { release } from "../src/release.ts";
+import { release, releaseFlags } from "../src/release.ts";
 import { makeRepo, repoRoot, run, runScript } from "./helpers.ts";
 
 const read = (path: string) => readFileSync(join(repoRoot, path), "utf8");
@@ -22,7 +22,7 @@ function prepare(artifacts: Record<string, string> = files, changes = {}) {
   return { directory, calls, start: () => release(options, (...args) => void calls.push(args)) };
 }
 
-test.each(["v1.2.3", "v0.10.0", "v1.2.3-rc.1", "v1.2.3-beta-2"])("the tag %s makes a release", (tag) => {
+test.each(["v1.2.3", "v0.10.0", "v1.2.3-rc.1", "v1.2.3-beta-2", "v0.0.0-0.01a"])("the tag %s makes a release", (tag) => {
   const { calls, start } = prepare(files, { ref: `refs/tags/${tag}` });
   expect(start().message).toContain(tag);
   expect(calls).toHaveLength(1);
@@ -39,6 +39,8 @@ test.each(["v1", "v1.2"])("the moving tag %s does not start a release and is not
 test.each([
   "refs/heads/main", "refs/heads/v1.2.3", "refs/pull/7/merge", "refs/tags/1.2.3", "refs/tags/v1.2.3.4", "refs/tags/v1.2.3-",
   "refs/tags/v1.2.3-rc..1", "refs/tags/v1.2.3+build", "refs/tags/v1.2.3rc1", "refs/tags/x/v1.2.3", "refs/tags/latest", "",
+  "refs/tags/v01.2.3", "refs/tags/v1.02.3", "refs/tags/v1.2.03", "refs/tags/v1.2.3-01", "refs/tags/v1.2.3-rc.01",
+  "refs/tags/v1.2.3-rc_1",
 ])("the ref %j is an error", (ref) => {
   const { calls, start } = prepare(files, { ref });
   expect(start).toThrow("vX.Y.Z");
@@ -80,7 +82,6 @@ test.each([
   ["no directory", {}, {}, "no artifact"],
   ["the same name two times", { "a/tool": "1", "b/tool": "2" }, {}, "tool"],
   ["a file with the name of the checksum file", { SHA256SUMS: "" }, {}, "SHA256SUMS"],
-  // GitHub changes these names. Then the checksum file has incorrect names.
   ["a space in a name", { "my tool": "1" }, {}, "my tool"],
   ["a line break in a name", { "a\nb": "1" }, {}, "a\\nb"],
   ["a period at the start of a name", { ".tool": "1" }, {}, ".tool"],
@@ -123,6 +124,18 @@ test("the script fails for an incorrect ref and for a failure of gh", () => {
   expect(runMain({ GH_STATUS: "4" })).toMatchObject(error);
 });
 
+test("release flags default to false and accept both letter cases", () => {
+  expect(releaseFlags({})).toEqual({ draft: false, prerelease: false, dryRun: false });
+  expect(releaseFlags({ DRAFT: "true", PRERELEASE: "FALSE", DRY_RUN: "True" })).toEqual({
+    draft: true, prerelease: false, dryRun: true,
+  });
+  expect(() => releaseFlags({ DRY_RUN: "" })).toThrow("DRY_RUN");
+});
+
+test.each(["DRY_RUN", "DRAFT", "PRERELEASE"])("an invalid %s value cannot publish a release", (name) => {
+  expect(runMain({ [name]: "yes" })).toMatchObject({ status: 1, log: "", outputs: "", output: expect.stringContaining(name) });
+});
+
 const workflow = parse(read(".github/workflows/release.yml"));
 const action = parse(read("release/action.yml"));
 const permissions = { contents: "write" };
@@ -133,33 +146,66 @@ const shared = {
 test("the workflow has the specified inputs and permissions, and passes the inputs to the action", () => {
   expect(Object.keys(workflow.on)).toEqual(["workflow_call"]);
   const { inputs, outputs } = workflow.on.workflow_call;
-  const defaults = Object.fromEntries(Object.entries<any>(inputs).map(([name, input]) => [name, input.default]));
-  expect(defaults).toEqual({ ...shared, "runs-on": "ubuntu-24.04", "timeout-minutes": 10 });
+  const defaults = { ...shared, "runs-on": "ubuntu-24.04", "timeout-minutes": 10 };
+  expect(Object.keys(inputs)).toHaveLength(Object.keys(defaults).length);
+  for (const [name, value] of Object.entries(defaults)) {
+    expect(inputs[name]).toMatchObject({ type: typeof value, default: value });
+  }
   expect(workflow.permissions).toEqual({});
   const job = workflow.jobs.release;
   expect(job.permissions).toEqual(permissions);
   const [step] = job.steps;
   expect(step.uses).toBe("$/release");
-  expect(step.with).toEqual(Object.fromEntries(Object.keys(shared).map((name) => [name, `\${{ inputs.${name} }}`])));
-  for (const [name, value] of Object.entries(shared)) expect(action.inputs[name].default).toBe(String(value));
+  for (const [name, value] of Object.entries(shared)) {
+    expect(step.with[name]).toBe(`\${{ inputs.${name} }}`);
+    expect(action.inputs[name].default).toBe(String(value));
+  }
   expect(outputs.checksums.value).toBe("${{ jobs.release.outputs.checksums }}");
   expect(job.outputs.checksums).toBe(`\${{ steps.${step.id}.outputs.checksums }}`);
 });
 
-test("the action keeps the artifacts apart and gives the same directory to the script", () => {
-  const [download, , main] = action.runs.steps;
+const [setup, download, , main] = action.runs.steps;
+
+function prepareDownload(pattern: string) {
+  const root = makeRepo({ output: "" });
+  const output = join(root, "output");
+  expect(setup.env?.ARTIFACT_NAME).toBe("${{ inputs.artifact-name }}");
+  const result = run("bash", ["-eo", "pipefail", "-c", setup.run], {
+    ARTIFACT_NAME: pattern, GITHUB_OUTPUT: output, RUNNER_TEMP: root,
+  });
+  const directory = /^directory=(.+)$/m.exec(readFileSync(output, "utf8"))?.[1] ?? "";
+  return { ...result, directory };
+}
+
+test.each(["", "   "])("the action rejects a blank pattern %j before it can download all artifacts", (pattern) => {
+  expect(prepareDownload(pattern)).toMatchObject({ status: 1, output: expect.stringContaining("artifact-name") });
+});
+
+test("the action passes the directory and release options to the script", () => {
   expect(download.uses).toMatch(/^actions\/download-artifact@/);
-  // With merge-multiple, a file replaces a file with the same name from a different artifact.
-  expect(download.with).toEqual({ pattern: "${{ inputs.artifact-name }}", path: main.env.ASSETS });
+  expect(download.with).toEqual({ pattern: "${{ inputs.artifact-name }}", path: `${main.env.ASSETS}/.artifacts` });
   expect(main.env).toEqual({
     GH_TOKEN: "${{ github.token }}",
-    ASSETS: "${{ runner.temp }}/release-assets",
+    ASSETS: `\${{ steps.${setup.id}.outputs.directory }}`,
     CHECKSUM_FILE: "${{ inputs.checksum-file }}",
     DRAFT: "${{ inputs.draft }}",
     PRERELEASE: "${{ inputs.prerelease }}",
     DRY_RUN: "${{ inputs.dry-run }}",
   });
   expect(action.outputs.checksums.value).toBe(`\${{ steps.${main.id}.outputs.checksums }}`);
+});
+
+test("the action keeps an artifact directory separate from a checksum file with the same name", () => {
+  const { status, directory } = prepareDownload("release-*");
+  expect(status).toBe(0);
+  expect(directory).toBeTruthy();
+  const env = { ASSETS: directory, DRY_RUN: "true", CHECKSUM_FILE: "release-other" };
+  expect(runMain(env)).toMatchObject({ status: 1, log: "", output: expect.stringContaining("no artifact") });
+  const artifact = join(download.with.path.replace(main.env.ASSETS, directory), env.CHECKSUM_FILE);
+  mkdirSync(artifact, { recursive: true });
+  writeFileSync(join(artifact, "tool"), "sample");
+  expect(runMain(env)).toMatchObject({ status: 0, log: "" });
+  expect(readFileSync(join(env.ASSETS, env.CHECKSUM_FILE), "utf8")).toBe(`${sha256("sample")}  tool\n`);
 });
 
 const selfTest = parse(read(".github/workflows/selftest-release.yml"));
@@ -172,6 +218,24 @@ test("each call in the self-test is a dry run, and a job checks its checksums", 
   expect(calls(selfTest)).toHaveLength(2);
   for (const job of calls(selfTest)) expect(job.with["dry-run"]).toBe(true);
   expect(selfTest.jobs.check.needs).toEqual(["defaults", "custom"]);
+});
+
+test("the self-test checks both outputs against the release fixtures", () => {
+  const check = selfTest.jobs.check.steps.at(-1);
+  expect(check.env).toEqual({
+    DEFAULTS: "${{ needs.defaults.outputs.checksums }}",
+    CUSTOM: "${{ needs.custom.outputs.checksums }}",
+  });
+  expect(check["working-directory"]).toBe("fixtures/release");
+  const dir = join(repoRoot, check["working-directory"]);
+  const line = (file: string) => `${sha256(readFileSync(join(dir, file), "utf8"))}  ${file}`;
+  const defaults = [line("alpha.txt"), line("beta.txt")].join("\n");
+  const custom = `${defaults}\n${line("gamma.txt")}`;
+  const compare = (DEFAULTS: string, CUSTOM: string) =>
+    run("bash", ["-eo", "pipefail", "-c", check.run], { DEFAULTS, CUSTOM }, dir).status;
+  expect(compare(defaults, custom)).toBe(0);
+  expect(compare(custom, custom)).toBe(1);
+  expect(compare(defaults, defaults)).toBe(1);
 });
 
 test.each([["the sample caller", sample], ["the self-test", selfTest]])(

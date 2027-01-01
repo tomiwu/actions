@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-const RELEASE_TAG = /^refs\/tags\/(v\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/;
+const RELEASE_TAG = /^refs\/tags\/v(\d+\.\d+\.\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const MOVING_TAG = /^refs\/tags\/v\d+(?:\.\d+)?$/;
 // GitHub changes other asset names. Then the names in the checksum file are incorrect.
 const ASSET_NAME = /^[\w+-](?:[\w.+-]*[\w+-])?$/;
@@ -18,34 +18,34 @@ interface Options {
   dryRun: boolean;
 }
 
-interface Result {
-  message: string;
-  checksums: string;
-}
-
-export function release(options: Options, gh: (...args: string[]) => void): Result {
-  const { ref, directory, dryRun } = options;
+export function release(options: Options, gh: (...args: string[]) => void) {
+  const { ref, directory, checksumFile, dryRun } = options;
   if (!dryRun && MOVING_TAG.test(ref)) return { message: `${ref} is a moving tag. There is no release.`, checksums: "" };
   const tag = dryRun ? "" : releaseTag(ref);
-  const files = findFiles(directory, options.checksumFile);
-  const checksums = files.map((file) => `${sha256(file)}  ${basename(file)}\n`).join("");
-  const checksumPath = join(directory, options.checksumFile);
+  const files = findFiles(directory, checksumFile);
+  const checksums = files.map(checksumLine).join("");
+  const checksumPath = join(directory, checksumFile);
   writeFileSync(checksumPath, checksums);
   if (dryRun) return { message: `dry run: ${files.length} file(s). There is no release.`, checksums };
   gh(
     "release", "create", tag, "--repo", options.repository, "--verify-tag", "--generate-notes",
     `--draft=${options.draft}`, `--prerelease=${options.prerelease}`, ...files, checksumPath,
   );
-  return { message: `release ${tag}: ${files.length} file(s) and ${options.checksumFile}`, checksums };
+  return { message: `release ${tag}: ${files.length} file(s) and ${checksumFile}`, checksums };
 }
 
 function releaseTag(ref: string): string {
-  const tag = RELEASE_TAG.exec(ref)?.[1];
-  if (!tag) throw new Error(`The ref ${JSON.stringify(ref)} is not a tag vX.Y.Z or vX.Y.Z-<pre>.`);
-  return tag;
+  const [, version, prerelease = ""] = RELEASE_TAG.exec(ref) ?? [];
+  if (!version || hasLeadingZero(version) || hasLeadingZero(prerelease)) {
+    throw new Error(`The ref ${JSON.stringify(ref)} is not a tag vX.Y.Z or vX.Y.Z-<pre>.`);
+  }
+  return basename(ref);
 }
 
-/** Finds the files in all subdirectories, sorted by file name. A release has no directories. */
+function hasLeadingZero(value: string): boolean {
+  return value.split(".").some((part) => /^0\d+$/.test(part));
+}
+
 function findFiles(directory: string, checksumFile: string): string[] {
   const entries = existsSync(directory) ? readdirSync(directory, { recursive: true, withFileTypes: true }) : [];
   const files = entries.filter((entry) => entry.isFile());
@@ -64,8 +64,18 @@ function checkNames(names: string[]) {
   }
 }
 
-function sha256(file: string): string {
-  return createHash("sha256").update(readFileSync(file)).digest("hex");
+function checksumLine(file: string): string {
+  const hash = createHash("sha256").update(readFileSync(file)).digest("hex");
+  return `${hash}  ${basename(file)}\n`;
+}
+
+export function releaseFlags(env: NodeJS.ProcessEnv) {
+  function flag(name: string): boolean {
+    const value = env[name]?.toLowerCase() ?? "false";
+    if (value !== "true" && value !== "false") throw new Error(`Set ${name} to true or false.`);
+    return value === "true";
+  }
+  return { draft: flag("DRAFT"), prerelease: flag("PRERELEASE"), dryRun: flag("DRY_RUN") };
 }
 
 if (import.meta.main) {
@@ -76,9 +86,7 @@ if (import.meta.main) {
       repository: env.GITHUB_REPOSITORY!,
       directory: env.ASSETS!,
       checksumFile: env.CHECKSUM_FILE!,
-      draft: env.DRAFT === "true",
-      prerelease: env.PRERELEASE === "true",
-      dryRun: env.DRY_RUN === "true",
+      ...releaseFlags(env),
     }, (...args) => execFileSync("gh", args, { stdio: ["ignore", "inherit", "inherit"] }));
     console.log(`${checksums}::notice::${message}`);
     if (env.GITHUB_OUTPUT) {

@@ -61,8 +61,12 @@ The output `checksums` is the text of the checksum file.
 | Moving tag `vX` or `vX.Y` | No release. The job is green and a notice gives the reason. |
 | All other refs | The job fails. |
 
+Use a semantic version. A number cannot have a leading zero.
+For example, `v1.2.3-rc.0` is valid, but `v1.2.3-rc.01` is not.
+
 The job also fails in these cases:
 
+- The input `artifact-name` is empty or contains only spaces.
 - There is no artifact with the specified name, or the artifacts contain no files.
 - Two files have the same name, or a file has the name of the checksum file.
 - A file name has a character that is not a letter, a digit, `.`, `_`, `+` or `-`, or has a period at the start or the end.

@@ -9,18 +9,19 @@ on:
 permissions:
   contents: read
 
-# Each call is a dry run. Thus this workflow does not make a release.
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Make the sample files
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Put one file in a subdirectory
         run: |
-          mkdir -p dist/z other
-          echo alpha > dist/z/alpha.txt
-          echo beta > dist/beta.txt
-          echo gamma > other/gamma.txt
+          mkdir -p dist/z
+          cp fixtures/release/alpha.txt dist/z/
+          cp fixtures/release/beta.txt dist/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-artifacts
@@ -30,7 +31,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-other
-          path: other
+          path: fixtures/release/gamma.txt
           if-no-files-found: error
           retention-days: 1
 
@@ -50,7 +51,7 @@ jobs:
     with:
       dry-run: true
       artifact-name: release-*
-      checksum-file: checksums.txt
+      checksum-file: release-other
       draft: true
       prerelease: true
       timeout-minutes: 5
@@ -60,11 +61,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Compare the checksums with the output of sha256sum
+        working-directory: fixtures/release
         env:
           DEFAULTS: ${{ needs.defaults.outputs.checksums }}
           CUSTOM: ${{ needs.custom.outputs.checksums }}
         run: |
-          for name in alpha beta gamma; do echo "$name" > "$name.txt"; done
           diff <(sha256sum alpha.txt beta.txt) <(echo "$DEFAULTS")
           diff <(sha256sum alpha.txt beta.txt gamma.txt) <(echo "$CUSTOM")

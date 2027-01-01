@@ -33,7 +33,7 @@ All inputs are optional.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `stale-hours` | `24` | An item is stale when it has no change for more than this number of hours. The value must be more than 0. |
+| `stale-hours` | `24` | An item is stale when it has no change for more than this number of hours. Use a finite number greater than 0. |
 | `alert-title` | `Sandcastle stale work` | Title of the alert issue. |
 | `label` | `Sandcastle` | Label of the issues to check. |
 | `dry-run` | `false` | Find the stale work only. The workflow does not change the alert issue. |
@@ -48,7 +48,8 @@ These items are stale work when they have no change for more than `stale-hours`:
 - An open issue with the label.
 - An open pull request with green checks, with or without the label. Draft pull requests are included.
 
-Checks are green when there is a minimum of one check run and the conclusion of each check run is `success`, `neutral` or `skipped`.
+A pull request must have at least one check run. All check runs must be complete.
+Each conclusion must be `success`, `neutral` or `skipped`.
 
 ## Behaviour
 
@@ -59,12 +60,13 @@ Checks are green when there is a minimum of one check run and the conclusion of 
 | No | Yes | The workflow closes the alert issue. |
 | No | No | No change. |
 
-The alert issue has the title `alert-title` and the author `github-actions[bot]`.
-The workflow does not change an issue of a different author, also when the title is the same.
+The workflow checks the title `alert-title`, the author `github-actions[bot]` and the note at the end of the alert.
+Other workflows use the same bot. Keep the note that starts with `The stale-work check updates this issue.`
+Without this note, the workflow treats the issue as a different issue.
 It never restarts, merges, closes or labels other issues or pull requests.
 
 The alert lists the 100 oldest items. Its links go through `redirect.github.com`.
-A usual link adds an event to the linked item, and the item can then look new on the next day.
+A direct link can add an event to the linked item and change its `updated_at` time.
 
 If GitHub gives an error, the job fails and the alert issue does not change.
 

@@ -21,8 +21,10 @@ const issue = (number: number, changes: object = {}) => ({
 const pull = (number: number, changes: object = {}) => ({
   number, title: `Change ${number}`, updated_at: hoursAgo(25), head: { sha: `sha${number}` }, ...changes,
 });
+const alertFooter = `The stale-work check updates this issue. It closes this issue when no stale work remains.
+It does not restart, merge, close or label other issues or pull requests.`;
 const alert = (number: number, changes: object = {}) =>
-  issue(number, { title: options.alertTitle, user: bot, labels: [], ...changes });
+  issue(number, { title: options.alertTitle, user: bot, labels: [], body: alertFooter, ...changes });
 const check = (conclusion: string | null, status = "completed") => ({ status, conclusion });
 
 interface Fake {
@@ -31,7 +33,6 @@ interface Fake {
   checks?: Record<string, object[]>;
 }
 
-/** Gives one item on each page, so that each test also reads more than one page. */
 function fakeGh({ issues = [], pulls = [], checks = {} }: Fake) {
   const reads: string[] = [];
   const writes: string[][] = [];
@@ -91,6 +92,7 @@ test.each([
   ["a failed check on a later page", [check("success"), check("failure")]],
   ["a cancelled check", [check("cancelled")]],
   ["a check that runs", [check("success"), check(null, "in_progress")]],
+  ["an unfinished check with an old result", [check("success", "queued")]],
 ])("a stale pull request with %s is ignored", (_name, runs) => {
   expect(runCheck({ pulls: [pull(3)], checks: { sha3: runs } }).writes).toEqual([]);
 });
@@ -119,9 +121,12 @@ test("the caller sets the label, and the label has no case", () => {
 });
 
 test("an open alert issue is updated, not duplicated", () => {
-  const { message, writes, body } = runCheck({ issues: [alert(5), issue(1)] });
+  const { body: original } = runCheck({ issues: [issue(2)] });
+  const existing = alert(5, { body: original.replaceAll("\n", "\r\n") + "\r\n" });
+  const { message, writes, body } = runCheck({ issues: [existing, issue(1)] });
   expect(writes).toEqual([updateCommand(5)]);
   expect(body).toContain("issues/1)");
+  expect(body).not.toContain("issues/2)");
   expect(message).toContain("The alert issue #5 is open.");
 });
 
@@ -141,10 +146,17 @@ test("GitHub removes the spaces around a title, so the script does the same", ()
   expect(runCheck({ issues: [issue(1), alert(5)] }, { alertTitle }).writes).toEqual([updateCommand(5)]);
 });
 
-test.each([["a person", person], ["a deleted user", null]])("no write to an issue of %s with the alert title", (_name, user) => {
-  const other = alert(4, { user });
+test.each([
+  ["a person", { user: person }],
+  ["a deleted user", { user: null }],
+  ["another workflow", { body: "Report from a different workflow." }],
+  ["a workflow that quotes the alert", { body: `Report:\n${alertFooter}\nEnd of report.` }],
+  ["a workflow with no issue text", { body: null }],
+])("no write to an issue with the alert title from %s", (_name, changes) => {
+  const other = alert(4, changes);
   expect(runCheck({ issues: [other] }).writes).toEqual([]);
   expect(runCheck({ issues: [other, issue(1)] }).writes).toEqual([openCommand]);
+  expect(runCheck({ issues: [other, alert(5)] }).writes).toEqual([closeCommand(5)]);
 });
 
 test("the alert makes no reference and no mention, because these change other issues", () => {
@@ -176,6 +188,7 @@ test.each([
   ["stale-hours", { staleHours: 0 }],
   ["stale-hours", { staleHours: -1 }],
   ["stale-hours", { staleHours: NaN }],
+  ["stale-hours", { staleHours: Infinity }],
   ["alert-title", { alertTitle: " " }],
   ["label", { label: " " }],
 ])("an incorrect %s is an error before the first request", (name, changes) => {
@@ -194,11 +207,17 @@ test("the alert issue stays open when GitHub gives an error", () => {
   expect(writes).toEqual([]);
 });
 
+test("an invalid time of the last change does not close the alert", () => {
+  const { gh, writes } = fakeGh({ issues: [alert(5), issue(1, { updated_at: "invalid" })] });
+  expect(() => staleWork(options, gh, now)).toThrow("updated_at");
+  expect(writes).toEqual([]);
+});
+
 function runMain(issues: object[], env: Record<string, string> = {}) {
   const gh = `#!/bin/sh
 echo "$*" >> "$LOG"
 case "$*" in
-  *--method*) echo '{"number":99}' ;;
+  *--method*) echo '{"number":99}'; exit "\${WRITE_STATUS:-0}" ;;
   */issues\\?*) cat "$ISSUES" ;;
   *) echo '[[]]' ;;
 esac
@@ -211,6 +230,14 @@ esac
   });
   return { ...result, log: readFileSync(join(root, "log"), "utf8") };
 }
+
+test("a failed write does not print the alert text in the log", () => {
+  const old = issue(1, { updated_at: "2020-01-01T00:00:00Z", title: "sample title" });
+  const { status, output } = runMain([old], { WRITE_STATUS: "1" });
+  expect(status).toBe(1);
+  expect(output).toContain("::error::");
+  expect(output).not.toContain(old.title);
+});
 
 test("the script runs outside Actions with the values of the environment", () => {
   // An API reply with large bodies is larger than the default output limit of a child process.

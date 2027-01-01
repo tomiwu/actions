@@ -1,4 +1,3 @@
-// Cyclomatic complexity of each function, from the TypeScript compiler API.
 import { API } from "typescript/sync";
 import { isFunctionLikeDeclaration, SyntaxKind, type Node, type SourceFile } from "typescript/ast";
 import type { Position, Range } from "./coverage.ts";
@@ -32,7 +31,6 @@ const DECISIONS = new Set<SyntaxKind>([
 
 export type Parse = (file: string, text: string) => SourceFile;
 
-/** Starts the compiler, gives its parser to `use`, and stops the compiler. */
 export function withParser<T>(use: (parse: Parse) => T): T {
   const api = new API();
   try {
@@ -42,7 +40,6 @@ export function withParser<T>(use: (parse: Parse) => T): T {
   }
 }
 
-/** Finds each function with a body. A nested function is a separate unit and comes after its outer unit. */
 export function findUnits(source: SourceFile): Unit[] {
   const units: Unit[] = [];
   const visit = (node: Node): void => {

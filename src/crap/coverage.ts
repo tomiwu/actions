@@ -14,20 +14,23 @@ export interface FileCoverage {
   s: Record<string, number>;
 }
 
-/**
- * Gives the covered part (0 to 1) of the statements of each unit.
- * The units must be in source order, so the last match is the innermost unit.
- * A unit without a statement gets 0. Thus a wrong report cannot hide a complex unit.
- */
+// In source order, the last match is the innermost unit.
 export function unitCoverage(units: readonly { body: Range }[], file: FileCoverage): number[] {
   const totals = units.map(() => ({ all: 0, covered: 0 }));
   for (const [id, statement] of Object.entries(file.statementMap)) {
     const total = totals[units.findLastIndex((unit) => contains(unit.body, statement.start))];
-    if (!total) continue; // The statement is not in a unit.
+    if (!total) continue;
     total.all += 1;
-    if (file.s[id]) total.covered += 1;
+    if (wasCovered(file.s[id])) total.covered += 1;
   }
   return totals.map(({ all, covered }) => (all === 0 ? 0 : covered / all));
+}
+
+function wasCovered(count: number | undefined): boolean {
+  if (count === undefined || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error("invalid statement count in the coverage report");
+  }
+  return count > 0;
 }
 
 function contains(range: Range, position: Position): boolean {

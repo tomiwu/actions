@@ -47,13 +47,27 @@ test("only source files are in the file list", () => {
   expect(runCrap(["--root", root, "--source", "other", "--list-files"])).toEqual({ code: 0, text: "other/c.ts" });
 });
 
-test.each(["six", "0", "-1", ""])("threshold %j is an error", (threshold) => {
+test.each(["six", "0", "-1", "", "Infinity", "1e999"])("threshold %j is an error", (threshold) => {
   const root = makeRepo({ "src/a.ts": source });
   expect(runCrap(["--root", root, `--threshold=${threshold}`])).toMatchObject({ code: 2, text: expect.stringContaining("threshold") });
 });
 
-test("a missing coverage report is an error", () => {
-  const root = makeRepo({ "src/a.ts": source });
+test("the check rejects a source list with only spaces", () => {
+  const result = runScript("check-crap.sh", [fixture("fail")], { CRAP_SOURCES: "  " });
+  expect(result.status).not.toBe(0);
+  expect(result.output).toContain("CRAP_SOURCES");
+});
+
+test("an absolute coverage path selects an existing report only", () => {
+  const root = project(1);
+  const report = join(root, "coverage/coverage-final.json");
+  const args = ["--root", root, "--coverage", report];
+  expect(runCrap(args).code).toBe(0);
+  expect(runCrap([...args, "--run-tests"])).toMatchObject({ code: 2, text: expect.stringContaining("--coverage") });
+});
+
+test.each(["src", "scripts"])("a missing coverage report is an error with only %s", (dir) => {
+  const root = makeRepo({ [`${dir}/a.ts`]: source });
   expect(runCrap(["--root", root])).toMatchObject({ code: 2, text: expect.stringContaining("coverage-final.json") });
 });
 
@@ -75,6 +89,10 @@ function project(count: number): string {
 test("the exit code follows the score of the units", () => {
   expect(runCrap(["--root", project(0)])).toMatchObject({ code: 1, text: expect.stringMatching(/FAIL +6\.00 .* f\n/) });
   expect(runCrap(["--root", project(1)])).toMatchObject({ code: 0, text: expect.stringMatching(/ok +2\.00 .* f\n/) });
+});
+
+test("a negative count cannot give full coverage", () => {
+  expect(runCrap(["--root", project(-1)])).toMatchObject({ code: 2, text: expect.stringContaining("count") });
 });
 
 test("files without a unit give an empty report, and no files give a pass", () => {

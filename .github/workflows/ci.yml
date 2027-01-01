@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
 
-# scripts/precommit.sh runs the same scripts. Branch protection requires each job name.
 jobs:
   actionlint:
     runs-on: ubuntu-24.04
@@ -34,6 +33,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Check the security of the workflows
         run: bash scripts/check-zizmor.sh
 
@@ -44,6 +47,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Lint the shell scripts
         run: bash scripts/check-shellcheck.sh
 

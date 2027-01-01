@@ -98,11 +98,16 @@ The CI jobs and the precommit script run the same scripts:
 
 `scripts/ensure-tool.sh` supplies the pinned version of actionlint, zizmor and shellcheck.
 If `PATH` has a different version, the script downloads the pinned release into `.tools/` and checks its SHA-256.
+Set `TOOLS_DIR` to change the cache directory.
+For a different release, set both the version and the archive checksum, for example `SHELLCHECK_VERSION` and `SHELLCHECK_SHA256`.
 
 The CRAP check scores each function with a body. A nested function is a separate unit. Code outside a function is not a unit.
 Each `if`, `?:`, loop, `case`, `catch`, `&&`, `||` and `??` adds 1 to the complexity.
 
-`scripts/protect-main.sh` sets the branch protection of `main`. Run it after the CI workflow is on `main`.
+The host runs `scripts/protect-main.sh` after the CI workflow is on `main`.
+The script needs `gh` with branch administration access. It checks the job names before it changes the settings.
+To use a different repository, branch or workflow, set `PROTECT_REPO`, `PROTECT_BRANCH` or `PROTECT_WORKFLOW`.
+Set `PROTECT_CHECKS` to a list of required check names with a space between each name.
 
 ## Documents
 

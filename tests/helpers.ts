@@ -1,11 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
 import { onTestFinished } from "vitest";
 
-export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const repoRoot = resolve(import.meta.dirname, "..");
 
 /** Makes a temporary git repository with the given files. Removes it after the test. */
 export function makeRepo(files: Record<string, string>): string {
@@ -24,7 +23,7 @@ export function makeRepo(files: Record<string, string>): string {
 export function runScript(name: string, args: string[] = [], env: Record<string, string> = {}) {
   // A nested vitest process must not read the worker variables of this process.
   const inherited = Object.entries(process.env).filter(([key]) => !/^(VITEST|NODE_ENV|CRAP_)/.test(key));
-  const result = spawnSync("bash", [join(repoRoot, "scripts", name), ...args], {
+  const result = spawnSync("bash", [resolve(repoRoot, "scripts", name), ...args], {
     cwd: repoRoot,
     encoding: "utf8",
     env: { ...Object.fromEntries(inherited), ...env },

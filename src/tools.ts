@@ -1,12 +1,19 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 interface Tool {
   version: string;
   repo: string;
-  archive: (version: string, asset: string) => string;
+  /** Name of the release file. A file that is not a .tar.gz, .tgz or .gz file is the tool itself. */
+  file: (version: string, asset: string) => string;
+  /** Path in a tar archive, if it is not the name of the tool. */
+  member?: (version: string) => string;
+  /** Path of the command, if the member is a directory. */
+  command?: string;
+  /** Asset name and SHA-256 for each platform. The key `any` is for each platform. */
   assets: Record<string, [string, string]>;
 }
 
@@ -14,7 +21,7 @@ const tools: Record<string, Tool> = {
   actionlint: {
     version: "1.7.12",
     repo: "rhysd/actionlint",
-    archive: (version, asset) => `actionlint_${version}_${asset}`,
+    file: (version, asset) => `actionlint_${version}_${asset}.tar.gz`,
     assets: {
       "linux-x64": ["linux_amd64", "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"],
       "linux-arm64": ["linux_arm64", "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6"],
@@ -25,7 +32,7 @@ const tools: Record<string, Tool> = {
   zizmor: {
     version: "1.34.0",
     repo: "zizmorcore/zizmor",
-    archive: (_, asset) => `zizmor-${asset}`,
+    file: (_, asset) => `zizmor-${asset}.tar.gz`,
     assets: {
       "linux-x64": ["x86_64-unknown-linux-gnu", "00033f081cb32597a3b65c1eb127d463fa2ea3a568ff3f0c0a0b7eeb4c0fed50"],
       "linux-arm64": ["aarch64-unknown-linux-gnu", "c150b694fae62a0e7f543dfac0ddb3d2662a2016d3948e5fb7c15ac28212f75f"],
@@ -36,7 +43,8 @@ const tools: Record<string, Tool> = {
   shellcheck: {
     version: "0.12.0",
     repo: "koalaman/shellcheck",
-    archive: (version, asset) => `shellcheck-v${version}.${asset}`,
+    file: (version, asset) => `shellcheck-v${version}.${asset}.tar.gz`,
+    member: (version) => `shellcheck-v${version}/shellcheck`,
     assets: {
       "linux-x64": ["linux.x86_64", "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e"],
       "linux-arm64": ["linux.aarch64", "67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed"],
@@ -44,60 +52,107 @@ const tools: Record<string, Tool> = {
       "darwin-arm64": ["darwin.aarch64", "c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307"],
     },
   },
+  "scala-cli": {
+    version: "1.20.0",
+    repo: "VirtusLab/scala-cli",
+    file: (_, asset) => `scala-cli-${asset}.gz`,
+    assets: {
+      "linux-x64": ["x86_64-pc-linux", "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29"],
+      "linux-arm64": ["aarch64-pc-linux", "ee1dc0737db11ce554d3d409848161dc1f9234e6b340dd3ed115fa2aaa23fa6c"],
+      "darwin-x64": ["x86_64-apple-darwin", "c5adaf088cbf785354ce24e43578cb7af06fa75cc906afd186771feb3232e7e7"],
+      "darwin-arm64": ["aarch64-apple-darwin", "6719daf5cc13d15eb61e8ffcf024e21618f18428a294d6fa33e0161f4d7eb342"],
+    },
+  },
+  // The launcher gets the sbt version of the project from project/build.properties.
+  sbt: {
+    version: "1.13.2",
+    repo: "sbt/sbt",
+    file: (version) => `sbt-${version}.tgz`,
+    command: "bin/sbt",
+    assets: { any: ["", "074d603e6ffded274e59d90e717de785c6912538b477e84f2443124eecb65025"] },
+  },
+  crap4s: {
+    version: "0.2.1",
+    repo: "tomiwu/crap4s",
+    file: () => "crap4s",
+    assets: { any: ["", "fe76324a67769c41b1eefad17a6fb969559e7ee4280e41bc2cbfa3514756dd19"] },
+  },
 };
 
 function hasVersion(path: string, version: string): boolean {
   const result = spawnSync(path, ["--version"], { encoding: "utf8" });
-  return result.status === 0 && /^(?:version: |zizmor )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
+  return result.status === 0 && /^(?:version: |zizmor |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
 }
 
 function settings(name: string) {
   if (!Object.hasOwn(tools, name)) throw new Error(`unknown tool: ${name}`);
   const tool = tools[name]!;
-  const prefix = name.toUpperCase();
-  const version = process.env[`${prefix}_VERSION`] || tool.version;
+  const prefix = name.toUpperCase().replaceAll("-", "_");
+  const version = (process.env[`${prefix}_VERSION`] || tool.version).replace(/^v/, "");
   const checksum = process.env[`${prefix}_SHA256`];
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`invalid ${name} version`);
   const dir = process.env.TOOLS_DIR || resolve(import.meta.dirname, "../.tools");
-  return { tool, version, checksum, dir };
+  return { tool, prefix, version, checksum, dir };
 }
 
-function release(name: string, tool: Tool, version: string, checksum?: string) {
+function platformAsset(name: string, { assets }: Tool): [string, string] {
   const platform = `${process.platform}-${process.arch}`;
-  const asset = tool.assets[platform];
+  const asset = assets[platform] ?? assets.any;
   if (!asset) throw new Error(`no ${name} release for ${platform}`);
-  const expected = checksum || (version === tool.version ? asset[1] : "");
-  if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error(`set ${name.toUpperCase()}_SHA256 for ${version}`);
-  const archive = tool.archive(version, asset[0]);
-  const url = `https://github.com/${tool.repo}/releases/download/v${version}/${archive}.tar.gz`;
-  return { url, expected };
+  return asset;
+}
+
+function release(name: string, { tool, prefix, version, checksum }: ReturnType<typeof settings>) {
+  const [asset, pinned] = platformAsset(name, tool);
+  const expected = checksum || (version === tool.version ? pinned : "");
+  if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error(`set ${prefix}_SHA256 for ${version}`);
+  const url = `https://github.com/${tool.repo}/releases/download/v${version}/${tool.file(version, asset)}`;
+  return { url, expected, member: tool.member?.(version) ?? name };
 }
 
 export function ensureTool(name: string): string {
-  const { tool, version, checksum, dir } = settings(name);
+  const options = settings(name);
+  const { tool, version, checksum } = options;
   if (!checksum && hasVersion(name, version)) return execFileSync("which", [name], { encoding: "utf8" }).trim();
-  const { url, expected } = release(name, tool, version, checksum);
-  const binary = resolve(dir, `${name}-${version}`, expected, name);
-  if (hasVersion(binary, version)) return binary;
-  const member = name === "shellcheck" ? `shellcheck-v${version}/shellcheck` : name;
-  download(url, expected, member, binary);
-  return binary;
+  const { url, expected, member } = release(name, options);
+  const target = resolve(options.dir, `${name}-${version}`, expected, name);
+  if (!cached(name, target, options, expected)) download(url, expected, member, target);
+  return join(target, tool.command ?? "");
 }
 
-function download(url: string, expected: string, member: string, binary: string) {
-  const target = dirname(binary);
-  mkdirSync(target, { recursive: true });
-  const tmp = mkdtempSync(join(target, "download-"));
+function cached(name: string, target: string, { tool, version }: ReturnType<typeof settings>, expected: string) {
+  if (!existsSync(target)) return false;
+  if (tool.command) return existsSync(join(target, tool.command));
+  // crap4s has no --version option. Its release file is the executable.
+  return name === "crap4s" ? sha256(target) === expected : hasVersion(target, version);
+}
+
+function sha256(file: string) {
+  return createHash("sha256").update(readFileSync(file)).digest("hex");
+}
+
+function download(url: string, expected: string, member: string, target: string) {
+  mkdirSync(dirname(target), { recursive: true });
+  const tmp = mkdtempSync(join(dirname(target), "download-"));
   try {
-    const archive = join(tmp, "archive.tar.gz");
-    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", archive, url]);
-    const actual = createHash("sha256").update(readFileSync(archive)).digest("hex");
+    const file = join(tmp, "release-file");
+    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", file, url]);
+    const actual = sha256(file);
     if (actual !== expected) throw new Error(`wrong checksum for ${url}: ${actual}`);
-    execFileSync("tar", ["-xzf", archive, "-C", tmp, member]);
-    renameSync(join(tmp, member), binary);
+    renameSync(unpack(url, file, member, tmp), target);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+function unpack(url: string, file: string, member: string, directory: string): string {
+  if (/\.(tar\.gz|tgz)$/.test(url)) {
+    execFileSync("tar", ["-xzf", file, "-C", directory, member]);
+    return join(directory, member);
+  }
+  if (url.endsWith(".gz")) writeFileSync(file, gunzipSync(readFileSync(file)));
+  chmodSync(file, 0o755);
+  return file;
 }
 
 if (import.meta.main) {

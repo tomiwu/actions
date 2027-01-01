@@ -4,3 +4,8 @@ coverage/
 *.log
 /oom
 .tools/
+.bsp/
+.scala-build/
+target/
+/fixtures/scala-mill/mill
+/fixtures/scala-mill/out/

@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { findUnits, withParser, type Unit } from "./complexity.ts";
 import { readCoverage, type CoverageOf } from "./coverage-report.ts";
 import { crapScore, formatReport, type ScoredUnit } from "./report.ts";
+import { parseThreshold } from "./threshold.ts";
 
 export interface Result {
   code: 0 | 1 | 2;
@@ -55,14 +56,6 @@ function check(args: string[]): Result {
   }
   if (values["run-tests"]) collectCoverage(values, patterns);
   return evaluate(scoreFiles(root, files, readCoverage(root, values.coverage)), threshold);
-}
-
-function parseThreshold(text: string): number {
-  const threshold = Number(text);
-  if (!Number.isFinite(threshold) || threshold <= 0) {
-    throw new Error(`the threshold must be a finite number above 0, not "${text}"`);
-  }
-  return threshold;
 }
 
 function collectCoverage({ root, coverage }: ReturnType<typeof options>, patterns: string[]) {

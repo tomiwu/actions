@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Source this file. Project-private Podman environment for actions only.
+# `exit` runs only when this file is not sourced.
+# shellcheck disable=SC2317
 _repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PODMAN_ROOT="${PODMAN_ROOT:-/workspace/actions-podman}"
 if [ "$PODMAN_ROOT" != "/workspace/actions-podman" ]; then

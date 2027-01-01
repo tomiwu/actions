@@ -1,0 +1,1 @@
+This sample project has no TypeScript file.

@@ -1,0 +1,49 @@
+name: Sandcastle stale-work check
+
+on:
+  workflow_call:
+    inputs:
+      stale-hours:
+        description: Number of hours without a change. An item is stale after more than this time.
+        type: number
+        default: 24
+      alert-title:
+        description: Title of the alert issue.
+        type: string
+        default: Sandcastle stale work
+      label:
+        description: Label of the issues to check.
+        type: string
+        default: Sandcastle
+      dry-run:
+        description: Find the stale work only. Do not open, update or close the alert issue.
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner label of the job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of the job.
+        type: number
+        default: 10
+
+permissions: {}
+
+jobs:
+  stale-work:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      issues: write
+      pull-requests: read
+      checks: read
+      contents: read
+    steps:
+      - name: Find the stale work and write the alert issue
+        uses: $/stale-work
+        with:
+          stale-hours: ${{ inputs.stale-hours }}
+          alert-title: ${{ inputs.alert-title }}
+          label: ${{ inputs.label }}
+          dry-run: ${{ inputs.dry-run }}

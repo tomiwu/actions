@@ -1,0 +1,31 @@
+name: Sandcastle stale-work check
+description: Opens, updates or closes one alert issue for stale Sandcastle issues and stale green pull requests.
+inputs:
+  stale-hours:
+    description: Number of hours without a change. An item is stale after more than this time.
+    default: "24"
+  alert-title:
+    description: Title of the alert issue.
+    default: Sandcastle stale work
+  label:
+    description: Label of the issues to check.
+    default: Sandcastle
+  dry-run:
+    description: Find the stale work only. Do not open, update or close the alert issue.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - name: Find the stale work and write the alert issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        STALE_HOURS: ${{ inputs.stale-hours }}
+        ALERT_TITLE: ${{ inputs.alert-title }}
+        LABEL: ${{ inputs.label }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: node "$GITHUB_ACTION_PATH/../src/stale-work/stale-work.ts"

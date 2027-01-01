@@ -1,0 +1,213 @@
+name: Rust CI
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Project directory in the caller.
+        type: string
+        default: .
+      rust-toolchain:
+        description: Rust toolchain. Empty = toolchain of the project (rust-toolchain.toml).
+        type: string
+        default: "1.101.0"
+      targets:
+        description: Compilation targets to install, with a space between each target.
+        type: string
+        default: ""
+      format-command:
+        description: Command of the job format.
+        type: string
+        default: cargo fmt --check
+      lint-command:
+        description: Command of the job lint.
+        type: string
+        default: cargo clippy --all-targets -- -D warnings
+      test-command:
+        description: Command of the job test.
+        type: string
+        default: cargo test
+      build-command:
+        description: Command of the job build.
+        type: string
+        default: cargo build --release
+      coverage-command:
+        description: Command that writes the LCOV report to the file in LCOV_FILE in the job crap. Empty = cargo llvm-cov for the full workspace.
+        type: string
+        default: ""
+      extra-setup-command:
+        description: Command that runs after the setup in each job.
+        type: string
+        default: ""
+      extra-command:
+        description: Command that runs after the tests in the job test.
+        type: string
+        default: ""
+      artifact-name:
+        description: Name of the workflow artifact with the build output.
+        type: string
+        default: rust-build
+      artifact-path:
+        description: Files that the job build uploads, relative to the root of the repository. Empty = no upload.
+        type: string
+        default: ""
+      crap-threshold:
+        description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+        type: number
+        default: 6
+      crap-command:
+        description: Command that replaces the shared CRAP script. It gets the limit in CRAP_THRESHOLD.
+        type: string
+        default: ""
+      crap-coverage-file:
+        description: LCOV report, relative to the project directory. Empty = target/crap/lcov.info.
+        type: string
+        default: ""
+      cargo-llvm-cov-version:
+        description: cargo-llvm-cov version.
+        type: string
+        default: "0.9.4"
+      cargo-llvm-cov-sha256:
+        description: SHA-256 of the cargo-llvm-cov release file. Necessary only for a version that is not the default.
+        type: string
+        default: ""
+      cargo-crap-version:
+        description: cargo-crap version.
+        type: string
+        default: "0.13.0"
+      cargo-crap-sha256:
+        description: SHA-256 of the cargo-crap release file. Necessary only for a version that is not the default.
+        type: string
+        default: ""
+      run-format:
+        description: Run the job format.
+        type: boolean
+        default: true
+      run-lint:
+        description: Run the job lint.
+        type: boolean
+        default: true
+      run-build:
+        description: Run the job build.
+        type: boolean
+        default: true
+      run-crap:
+        description: Run the job crap.
+        type: boolean
+        default: true
+      runs-on:
+        description: Runner label of each job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of each job.
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+
+# `$/` is this repository at the commit of this workflow, also when a different repository calls the workflow.
+jobs:
+  format:
+    if: inputs.run-format
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup
+        uses: $/rust/setup
+        with:
+          rust-toolchain: ${{ inputs.rust-toolchain }}
+          targets: ${{ inputs.targets }}
+          working-directory: ${{ inputs.working-directory }}
+      - &extra-setup
+        name: Run the extra setup command
+        if: inputs.extra-setup-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.extra-setup-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+      - name: Check the format
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.format-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  lint:
+    if: inputs.run-lint
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Lint the code
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.lint-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  test:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Run the tests
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.test-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+      - name: Run the extra command
+        if: inputs.extra-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.extra-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  build:
+    if: inputs.run-build
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Build the project
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+      - name: Upload the artifact
+        if: inputs.artifact-path != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ inputs.artifact-path }}
+          if-no-files-found: error
+
+  crap:
+    if: inputs.run-crap
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Check the CRAP score
+        uses: $/rust/crap
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          coverage-command: ${{ inputs.coverage-command }}
+          crap-threshold: ${{ inputs.crap-threshold }}
+          crap-command: ${{ inputs.crap-command }}
+          crap-coverage-file: ${{ inputs.crap-coverage-file }}
+          cargo-llvm-cov-version: ${{ inputs.cargo-llvm-cov-version }}
+          cargo-llvm-cov-sha256: ${{ inputs.cargo-llvm-cov-sha256 }}
+          cargo-crap-version: ${{ inputs.cargo-crap-version }}
+          cargo-crap-sha256: ${{ inputs.cargo-crap-sha256 }}

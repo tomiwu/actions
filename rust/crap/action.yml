@@ -1,0 +1,64 @@
+name: Rust CRAP check
+description: Fails when the CRAP score of a Rust unit is equal to or more than the threshold. Use it after the Rust setup action.
+inputs:
+  working-directory:
+    description: Project directory.
+    default: .
+  coverage-command:
+    description: Command that writes the LCOV report to the file in the variable LCOV_FILE. Empty = cargo llvm-cov for the full workspace.
+    default: ""
+  crap-threshold:
+    description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+    default: "6"
+  crap-command:
+    description: Command that replaces the shared CRAP script. It gets the limit in the variable CRAP_THRESHOLD.
+    default: ""
+  crap-coverage-file:
+    description: LCOV report, relative to the project directory. Empty = target/crap/lcov.info.
+    default: ""
+  cargo-llvm-cov-version:
+    description: cargo-llvm-cov version.
+    default: "0.9.4"
+  cargo-llvm-cov-sha256:
+    description: SHA-256 of the cargo-llvm-cov release file. It is necessary only for a version that is not the default.
+    default: ""
+  cargo-crap-version:
+    description: cargo-crap version.
+    default: "0.13.0"
+  cargo-crap-sha256:
+    description: SHA-256 of the cargo-crap release file. It is necessary only for a version that is not the default.
+    default: ""
+  node-version:
+    description: Node.js version that runs the shared CRAP script. It must be 24 or later.
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - name: Run the CRAP command of the caller
+      if: inputs.crap-command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.crap-command }}
+        CRAP_THRESHOLD: ${{ inputs.crap-threshold }}
+      run: bash -eo pipefail -c "$COMMAND"
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      if: inputs.crap-command == ''
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Check the CRAP score of each Rust unit
+      if: inputs.crap-command == ''
+      shell: bash
+      env:
+        ROOT: ${{ inputs.working-directory }}
+        THRESHOLD: ${{ inputs.crap-threshold }}
+        COVERAGE_COMMAND: ${{ inputs.coverage-command }}
+        COVERAGE_FILE: ${{ inputs.crap-coverage-file }}
+        CARGO_LLVM_COV_VERSION: ${{ inputs.cargo-llvm-cov-version }}
+        CARGO_LLVM_COV_SHA256: ${{ inputs.cargo-llvm-cov-sha256 }}
+        CARGO_CRAP_VERSION: ${{ inputs.cargo-crap-version }}
+        CARGO_CRAP_SHA256: ${{ inputs.cargo-crap-sha256 }}
+      run: |
+        bash "$GITHUB_ACTION_PATH/../../scripts/crap-rust.sh" --root="$ROOT" --threshold="$THRESHOLD" \
+          --coverage-command="$COVERAGE_COMMAND" --lcov="$COVERAGE_FILE"

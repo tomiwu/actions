@@ -1,0 +1,63 @@
+name: Self-test Rust
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/rust-ci.yml
+    with:
+      working-directory: fixtures/rust
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/rust-ci.yml
+    with:
+      working-directory: fixtures/rust
+      targets: x86_64-unknown-linux-musl
+      run-format: false
+      lint-command: cargo clippy --all-targets --all-features -- -D warnings
+      build-command: cargo build --release --target x86_64-unknown-linux-musl
+      coverage-command: cargo llvm-cov --lcov --output-path "$LCOV_FILE"
+      extra-setup-command: echo ready > setup-note.log
+      extra-command: grep ready setup-note.log
+      artifact-name: rust-sample
+      artifact-path: fixtures/rust/target/x86_64-unknown-linux-musl/release/sample
+      crap-coverage-file: target/custom.info
+      crap-threshold: 4
+      timeout-minutes: 10
+
+  artifact:
+    needs: custom
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-sample
+      - name: Run the program from the artifact
+        run: |
+          chmod +x sample
+          test "$(./sample)" = medium
+
+  # The sample project has units with the scores 4 and 6. This job also shows that the local gate works without an action.
+  threshold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: ./rust/setup
+      - name: Compare the exit code for each threshold
+        run: bash scripts/selftest-crap-rust.sh fixtures/crap/rust

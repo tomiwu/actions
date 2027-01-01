@@ -1,0 +1,32 @@
+name: Dependabot auto-merge
+description: Enables auto-merge for patch and minor updates. Adds a label to major updates.
+inputs:
+  major-label:
+    description: Label for a major update.
+    default: "dependencies: major"
+  extra-branch-prefixes:
+    description: Prefixes of other dependency branches in the same repository, with a space between each prefix.
+    default: ""
+  merge-method:
+    description: Merge method, one of squash, merge and rebase.
+    default: squash
+runs:
+  using: composite
+  steps:
+    - name: Read the update type
+      id: metadata
+      if: github.event.pull_request.user.login == 'dependabot[bot]'
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - name: Enable auto-merge or add the label
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+        MAJOR_LABEL: ${{ inputs.major-label }}
+        EXTRA_BRANCH_PREFIXES: ${{ inputs.extra-branch-prefixes }}
+        MERGE_METHOD: ${{ inputs.merge-method }}
+      run: node "$GITHUB_ACTION_PATH/../../src/auto-merge.ts"

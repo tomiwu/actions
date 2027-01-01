@@ -1,0 +1,42 @@
+name: Dependabot auto-merge
+
+on:
+  workflow_call:
+    inputs:
+      major-label:
+        description: Label for a major update.
+        type: string
+        default: "dependencies: major"
+      extra-branch-prefixes:
+        description: Prefixes of other dependency branches in the same repository, with a space between each prefix.
+        type: string
+        default: ""
+      merge-method:
+        description: Merge method, one of squash, merge and rebase.
+        type: string
+        default: squash
+      runs-on:
+        description: Runner label of the job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of the job.
+        type: number
+        default: 10
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable auto-merge or add the label
+        uses: $/dependabot/auto-merge
+        with:
+          major-label: ${{ inputs.major-label }}
+          extra-branch-prefixes: ${{ inputs.extra-branch-prefixes }}
+          merge-method: ${{ inputs.merge-method }}

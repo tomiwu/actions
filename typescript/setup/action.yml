@@ -1,0 +1,29 @@
+name: TypeScript setup
+description: Installs Node.js and the packages of a TypeScript project.
+inputs:
+  node-version:
+    description: Node.js version.
+    default: "24"
+  package-manager:
+    description: Package manager, one of npm, pnpm and yarn.
+    default: npm
+  working-directory:
+    description: Project directory.
+    default: .
+  install-command:
+    description: Install command. If it is empty, the action does a clean install with the package manager.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Install the packages
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        INSTALL_COMMAND: ${{ inputs.install-command }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-typescript.sh"

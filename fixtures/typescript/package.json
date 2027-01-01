@@ -1,0 +1,18 @@
+{
+  "name": "typescript-sample",
+  "private": true,
+  "type": "module",
+  "description": "Sample project for the self-test of typescript-ci.yml.",
+  "license": "MIT",
+  "scripts": {
+    "format": "! grep -rnE '[[:space:]]+$' src",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters --noImplicitReturns",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@vitest/coverage-istanbul": "5.1.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

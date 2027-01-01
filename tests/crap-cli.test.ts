@@ -66,6 +66,12 @@ test("an absolute coverage path selects an existing report only", () => {
   expect(runCrap([...args, "--run-tests"])).toMatchObject({ code: 2, text: expect.stringContaining("--coverage") });
 });
 
+test("an absolute source directory selects the same units as a relative one", () => {
+  const root = project(1);
+  const check = (source: string) => runCrap(["--root", root, "--source", source]);
+  expect(check(join(root, "src"))).toEqual(check("src"));
+});
+
 test.each(["src", "scripts"])("a missing coverage report is an error with only %s", (dir) => {
   const root = makeRepo({ [`${dir}/a.ts`]: source });
   expect(runCrap(["--root", root])).toMatchObject({ code: 2, text: expect.stringContaining("coverage-final.json") });
@@ -95,8 +101,28 @@ test("a negative count cannot give full coverage", () => {
   expect(runCrap(["--root", project(-1)])).toMatchObject({ code: 2, text: expect.stringContaining("count") });
 });
 
-test("files without a unit give an empty report, and no files give a pass", () => {
+test("files without a unit give an empty report, and no files give a pass only on request", () => {
   const root = makeRepo({ "src/a.ts": "export const a = 1;\n", "coverage/coverage-final.json": "{}" });
   expect(runCrap(["--root", root])).toMatchObject({ code: 1, text: expect.stringContaining("the report is empty") });
-  expect(runCrap(["--root", root, "--source", "other"])).toMatchObject({ code: 0, text: expect.stringContaining("no TypeScript files") });
+  const noFiles = ["--root", root, "--source", "other"];
+  expect(runCrap(noFiles)).toMatchObject({ code: 1, text: expect.stringContaining("no TypeScript files") });
+  expect(runCrap([...noFiles, "--allow-no-files"])).toMatchObject({ code: 0, text: expect.stringContaining("no TypeScript files") });
+});
+
+test("an LCOV report can have relative and absolute paths", () => {
+  const root = realpathSync(makeRepo({ "src/a.ts": source, "src/b.ts": source }));
+  const section = (file: string) => `SF:${file}\nFN:1,f\nFNDA:1,f\nDA:1,1\nend_of_record\n`;
+  const report = join(root, "lcov.info");
+  writeFileSync(report, section("src/a.ts") + section(join(root, "src/b.ts")));
+  expect(runCrap(["--root", root, "--coverage=lcov.info"])).toMatchObject({ code: 0, text: expect.stringContaining("2 unit(s), 0 with") });
+  writeFileSync(report, section("src/a.ts"));
+  expect(runCrap(["--root", root, "--coverage=lcov.info"])).toMatchObject({ code: 2, text: expect.stringContaining("no coverage data for src/b.ts") });
+});
+
+test("two paths to the same source file cannot replace its coverage", () => {
+  const root = makeRepo({
+    "src/a.ts": source,
+    "coverage/lcov.info": "SF:src/a.ts\nDA:1,0\nend_of_record\nSF:./src/a.ts\nDA:1,1\nend_of_record\n",
+  });
+  expect(runCrap(["--root", root])).toMatchObject({ code: 2, text: expect.stringContaining("src/a.ts") });
 });

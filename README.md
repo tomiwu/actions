@@ -9,6 +9,7 @@ This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
 ## Status
 
 The repository is in setup. The workflows and actions come from the issues of this repository.
+Available: [TypeScript](docs/typescript.md).
 The first release is `v1.0.0`. Until that release, do not call this repository from a project.
 
 ## What is shared
@@ -77,6 +78,7 @@ See [docs/overview.md](docs/overview.md).
 Each check is one script in this repository.
 The composite action runs the script in GitHub Actions.
 A private repository with a local merge gate runs the same script at the same tag in its Sandcastle container.
+See [docs/typescript.md](docs/typescript.md#local-gate) for the TypeScript CRAP script.
 
 ## Development
 
@@ -101,6 +103,10 @@ If `PATH` has a different version, the script downloads the pinned release into 
 Set `TOOLS_DIR` to change the cache directory.
 For a different release, set both the version and the archive checksum, for example `SHELLCHECK_VERSION` and `SHELLCHECK_SHA256`.
 
+Reusable workflows and composite actions use `$/path` to call an action of this repository.
+`$/` is the repository and the commit of the file that contains it. The path `./` is the checkout of the caller.
+actionlint 1.7.12 does not know this syntax. Thus `scripts/check-actionlint.sh` checks the path and gives actionlint the local path.
+
 The CRAP check scores each function with a body. A nested function is a separate unit. Code outside a function is not a unit.
 Each `if`, `?:`, loop, `case`, `catch`, `&&`, `||` and `??` adds 1 to the complexity.
 
@@ -112,6 +118,7 @@ Set `PROTECT_CHECKS` to a list of required check names with a space between each
 ## Documents
 
 - [docs/PRD.md](docs/PRD.md): goal, scope and decisions.
+- [docs/typescript.md](docs/typescript.md): inputs of the TypeScript workflow and actions.
 - [docs/overview.md](docs/overview.md): structure and call pattern.
 - [GLOSSARY.md](GLOSSARY.md): terms.
 - [docs/adr/](docs/adr/): architecture decisions.

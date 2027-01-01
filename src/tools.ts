@@ -13,6 +13,8 @@ interface Tool {
   member?: (version: string) => string;
   /** Path of the command, if the member is a directory. */
   command?: string;
+  /** Arguments that show the version, if they are not `--version`. */
+  versionArgs?: string[];
   /** Asset name and SHA-256 for each platform. The key `any` is for each platform. */
   assets: Record<string, [string, string]>;
 }
@@ -77,11 +79,34 @@ const tools: Record<string, Tool> = {
     file: () => "crap4s",
     assets: { any: ["", "fe76324a67769c41b1eefad17a6fb969559e7ee4280e41bc2cbfa3514756dd19"] },
   },
+  "cargo-llvm-cov": {
+    version: "0.9.4",
+    repo: "taiki-e/cargo-llvm-cov",
+    file: (_, asset) => `cargo-llvm-cov-${asset}.tar.gz`,
+    versionArgs: ["llvm-cov", "--version"],
+    assets: {
+      "linux-x64": ["x86_64-unknown-linux-gnu", "d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"],
+      "linux-arm64": ["aarch64-unknown-linux-gnu", "ec696360f94e7fca7ab941f4ac234edb5e6172c3132eff7fd6458b240f8d22b9"],
+      "darwin-x64": ["x86_64-apple-darwin", "00bd9128d1212c7643f7a9251313999f38d4ffa0dc1de309b8a83e92b7c54683"],
+      "darwin-arm64": ["aarch64-apple-darwin", "9e913b05b0c9760dd1149be824af3f57aa2f5123d546f6a15f200bd24f48ae21"],
+    },
+  },
+  "cargo-crap": {
+    version: "0.13.0",
+    repo: "minikin/cargo-crap",
+    file: (_, asset) => `cargo-crap-${asset}.tar.gz`,
+    assets: {
+      "linux-x64": ["x86_64-unknown-linux-gnu", "e49221715a5c3e30455cd5f979679ebafa07a84632e6b01bb3f7af7efe113412"],
+      "linux-arm64": ["aarch64-unknown-linux-gnu", "19439e4edd41dcbba327d5d20f9b68166049dcd0967bc312d576b1c4760e79b9"],
+      "darwin-x64": ["x86_64-apple-darwin", "7921eeb94f86766b161c9a72b8aad3fcd9aa445258c254ad8fdcec76d9391121"],
+      "darwin-arm64": ["aarch64-apple-darwin", "fc5e84b1724c21c3e119a3fa490387c4ac4b9f7cf15c6469c49d09415a3fada4"],
+    },
+  },
 };
 
-function hasVersion(path: string, version: string): boolean {
-  const result = spawnSync(path, ["--version"], { encoding: "utf8" });
-  return result.status === 0 && /^(?:version: |zizmor |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
+function hasVersion(path: string, { tool, version }: { tool: Tool; version: string }): boolean {
+  const result = spawnSync(path, tool.versionArgs ?? ["--version"], { encoding: "utf8" });
+  return result.status === 0 && /^(?:version: |(?:zizmor|cargo-llvm-cov|cargo-crap) |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
 }
 
 function settings(name: string) {
@@ -112,19 +137,20 @@ function release(name: string, { tool, prefix, version, checksum }: ReturnType<t
 
 export function ensureTool(name: string): string {
   const options = settings(name);
-  const { tool, version, checksum } = options;
-  if (!checksum && hasVersion(name, version)) return execFileSync("which", [name], { encoding: "utf8" }).trim();
+  const { tool, checksum } = options;
+  if (!checksum && hasVersion(name, options)) return execFileSync("which", [name], { encoding: "utf8" }).trim();
   const { url, expected, member } = release(name, options);
-  const target = resolve(options.dir, `${name}-${version}`, expected, name);
+  const target = resolve(options.dir, `${name}-${options.version}`, expected, name);
   if (!cached(name, target, options, expected)) download(url, expected, member, target);
   return join(target, tool.command ?? "");
 }
 
-function cached(name: string, target: string, { tool, version }: ReturnType<typeof settings>, expected: string) {
+function cached(name: string, target: string, options: ReturnType<typeof settings>, expected: string) {
   if (!existsSync(target)) return false;
-  if (tool.command) return existsSync(join(target, tool.command));
+  const { command } = options.tool;
+  if (command) return existsSync(join(target, command));
   // crap4s has no --version option. Its release file is the executable.
-  return name === "crap4s" ? sha256(target) === expected : hasVersion(target, version);
+  return name === "crap4s" ? sha256(target) === expected : hasVersion(target, options);
 }
 
 function sha256(file: string) {

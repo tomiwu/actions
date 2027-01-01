@@ -1,5 +1,5 @@
 import { spawnSync, type StdioOptions } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { ensureTool } from "../tools.ts";
@@ -9,7 +9,6 @@ import { parseThreshold } from "./threshold.ts";
 
 const COVERAGE_COMMAND = 'cargo llvm-cov --workspace --lcov --output-path "$LCOV_FILE"';
 
-/** One unit in the JSON report of cargo-crap. */
 interface Entry {
   file: string;
   function: string;
@@ -39,7 +38,7 @@ function options(args: string[]) {
     },
   });
   return {
-    root: values.root,
+    root: realpathSync(values.root),
     threshold: parseThreshold(values.threshold || "6"),
     command: values["coverage-command"] || COVERAGE_COMMAND,
     lcov: values.lcov || "target/crap/lcov.info",
@@ -64,7 +63,7 @@ function collectCoverage(root: string, command: string, lcov: string) {
   const { status } = run("bash", ["-eo", "pipefail", "-c", command], { cwd: root, env, stdio: "inherit" });
   if (status !== 0) throw new Error(`the coverage command failed with the exit code ${status}`);
   if (!existsSync(report)) throw new Error(`the coverage report ${lcov} is missing`);
-  if (!/^SF:/m.test(readFileSync(report, "utf8"))) throw new Error(`there are no source files in ${lcov}`);
+  if (!/^SF:[ \t]*\S/m.test(readFileSync(report, "utf8"))) throw new Error(`there are no source files in ${lcov}`);
 }
 
 function score(root: string, lcov: string): { entries: Entry[]; warnings: string } {
@@ -72,8 +71,8 @@ function score(root: string, lcov: string): { entries: Entry[]; warnings: string
     "crap", "--workspace", "--lcov", lcov, "--missing", "pessimistic", "--all-rows", "--format", "json",
   ], { cwd: root });
   const entries = readEntries(result.stdout);
-  // The code 1 is a complete report. A configuration file of the project can set the gate of cargo-crap.
-  if (!entries || ![0, 1].includes(result.status!)) {
+  // The project can set a different limit that makes cargo-crap exit with code 1.
+  if (!entries || (result.status !== 0 && result.status !== 1)) {
     throw new Error(`invalid cargo-crap report, exit code ${result.status}\n${result.stderr}`);
   }
   return { entries, warnings: result.stderr };
@@ -94,8 +93,19 @@ function readEntries(json: string): Entry[] | undefined {
   }
 }
 
-function isValid({ cyclomatic, coverage, crap }: Entry): boolean {
-  return [cyclomatic, coverage ?? 0, crap].every(Number.isFinite);
+function isValid(entry: Entry): boolean {
+  const { cyclomatic, coverage, crap } = entry;
+  return hasLocation(entry) && validCoverage(coverage)
+    && [cyclomatic, crap].every(Number.isFinite) && cyclomatic > 0 && crap >= 0;
+}
+
+function hasLocation({ file, function: name, line }: Entry): boolean {
+  return [file, name].every((text) => typeof text === "string" && text.trim() !== "")
+    && Number.isSafeInteger(line) && line > 0;
+}
+
+function validCoverage(percent: number | null): boolean {
+  return percent === null || (Number.isFinite(percent) && percent >= 0 && percent <= 100);
 }
 
 function toUnit({ file, function: name, line, cyclomatic, coverage, crap }: Entry): ScoredUnit {

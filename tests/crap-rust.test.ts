@@ -6,6 +6,7 @@ import { makeRepo, runScript } from "./helpers.ts";
 
 // The fake tools have the pinned versions. Thus the script uses them from PATH.
 const LLVM_COV = `#!/usr/bin/env bash
+set -eu
 if [[ $2 == --version ]]; then echo "cargo-llvm-cov 0.9.4"; exit; fi
 echo "$*" >> calls.log
 [[ -z \${LLVM_COV_STATUS:-} ]] || exit "$LLVM_COV_STATUS"
@@ -86,6 +87,13 @@ test("an existing report is sufficient when the coverage command does nothing", 
   expect(crap("1", ["--coverage-command", "true"], {}, files).code).toBe(0);
 });
 
+test("the local gate does not create a missing project and check its parent", () => {
+  const root = join(makeRepo({ "Cargo.toml": "" }), "missing");
+  const result = runScript("crap-rust.sh", ["--root", root], { ...env, SCORES: "1" });
+  expect(result.status, result.output).toBe(2);
+  expect(existsSync(root)).toBe(false);
+});
+
 test("the exit code 1 of cargo-crap is not an error, because a configuration file can set its gate", () => {
   expect(crap("7", [], { CARGO_CRAP_STATUS: "1" }).code).toBe(1);
   expect(crap("5", [], { CARGO_CRAP_STATUS: "1" }).code).toBe(0);
@@ -96,15 +104,25 @@ test("an empty report fails", () => {
 });
 
 const entry = { file: "a.rs", function: "a", line: 1, cyclomatic: 1, coverage: 1, crap: 1 };
+test.each<[keyof typeof entry, unknown]>([
+  ["file", ""], ["function", undefined], ["line", 0], ["cyclomatic", -1],
+  ["coverage", undefined], ["coverage", -1], ["coverage", 101], ["crap", -1], ["crap", null],
+])("the gate rejects an invalid %s: %s", (field, value) => {
+  const REPORT = JSON.stringify({ entries: [entry, { ...entry, [field]: value }] });
+  const result = crap("", [], { REPORT });
+  expect(result.code, result.text).toBe(2);
+  expect(result.text).toContain("invalid cargo-crap report");
+});
+
 test.each<[string, string[], Record<string, string>, string]>([
   ["failed tests", [], { LLVM_COV_STATUS: "101" }, "coverage command"],
   ["a failed command before a pipe", ["--coverage-command", "false | cat"], {}, "coverage command"],
   ["no coverage report", ["--coverage-command", "true"], {}, "target/crap/lcov.info"],
   ["an empty coverage report", ["--coverage-command", 'echo > "$LCOV_FILE"'], {}, "no source files"],
+  ["an empty source path", ["--coverage-command", 'echo "SF: " > "$LCOV_FILE"'], {}, "no source files"],
   ["a cargo-crap error", [], { CARGO_CRAP_STATUS: "2" }, "cargo-crap"],
   ["a report that is not JSON", [], { REPORT: "x" }, "cargo-crap"],
   ["a report with no entries field", [], { REPORT: "{}" }, "cargo-crap"],
-  ["a score that is not a number", [], { REPORT: JSON.stringify({ entries: [{ ...entry, crap: null }] }) }, "cargo-crap"],
   ["a bad threshold", ["--threshold", "six"], {}, "threshold"],
   ["a version without a checksum", [], { CARGO_CRAP_VERSION: "0.12.0" }, "CARGO_CRAP_SHA256"],
 ])("the check cannot run with %s", (_name, args, extra, message) => {

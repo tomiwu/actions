@@ -123,9 +123,17 @@ test("an empty toolchain selects the toolchain of the project", () => {
   });
 });
 
-test("the setup script stops at a failed command", () => {
-  expect(install({ FAIL: "component", RUST_TARGETS: "a" })).toMatchObject({
-    status: 1, output: expect.not.stringContaining("target add"),
+test.each(["1.101.0\nstable", "stable\r", "--help"])("setup rejects the invalid toolchain %j", (toolchain) => {
+  expect(install({ RUST_TOOLCHAIN: toolchain })).toMatchObject({ status: 2, env: "" });
+});
+
+test("a target cannot be a rustup option", () => {
+  expect(install({ RUST_TARGETS: "a-b --help" })).toMatchObject({ status: 2, env: "" });
+});
+
+test("setup does not publish the toolchain after a failed command", () => {
+  expect(install({ FAIL: "component", RUST_TOOLCHAIN: "1.101.0", RUST_TARGETS: "a" })).toMatchObject({
+    status: 1, output: expect.not.stringContaining("target add"), env: "",
   });
 });
 

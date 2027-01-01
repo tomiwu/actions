@@ -47,9 +47,12 @@ jobs:
     needs: [ci]
     if: always()
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - name: Fail unless every shared job succeeded
-        run: test "${{ needs.ci.result }}" = success
+      - name: Fail unless every needed job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: '[[ "$RESULTS" =~ ^success( success)*$ ]]'
 ```
 
 A composite action is called as a step:
@@ -60,9 +63,8 @@ A composite action is called as a step:
     node-version: "24"
 ```
 
-The job `gate` is the only required check in the caller repository.
 Branch protection and the Sandcastle loop require only `gate`.
-See [docs/overview.md](docs/overview.md).
+See [docs/gate-job.md](docs/gate-job.md) to add jobs, change branch protection or set up a local gate.
 
 ## Versioning
 
@@ -120,6 +122,7 @@ Set `PROTECT_CHECKS` to a list of required check names with a space between each
 - [docs/PRD.md](docs/PRD.md): goal, scope and decisions.
 - [docs/typescript.md](docs/typescript.md): inputs of the TypeScript workflow and actions.
 - [docs/dependabot-auto-merge.md](docs/dependabot-auto-merge.md): sample caller, inputs and behaviour of the auto-merge workflow.
+- [docs/gate-job.md](docs/gate-job.md): the stable `gate` job in a caller.
 - [docs/overview.md](docs/overview.md): structure and call pattern.
 - [GLOSSARY.md](GLOSSARY.md): terms.
 - [docs/adr/](docs/adr/): architecture decisions.

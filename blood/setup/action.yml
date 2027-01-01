@@ -1,0 +1,19 @@
+name: Blood setup
+description: Installs the Blood toolchain, and Clang and lld when the runner does not have them. The runner must be Linux x86-64 or macOS arm64.
+inputs:
+  blood-version:
+    description: Blood version. If it is empty, the action installs the toolchain pin of the project (workspace.blood or package.blood).
+    default: ""
+  working-directory:
+    description: Project directory.
+    default: .
+runs:
+  using: composite
+  steps:
+    - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309 # v0.0.30
+      with:
+        version: ${{ inputs.blood-version }}
+        working-directory: ${{ inputs.working-directory }}
+    - name: Install Clang and lld
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-clang.sh"

@@ -1,0 +1,77 @@
+name: Update Blood
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory of the files with the pins.
+        type: string
+        default: .
+      manifest-files:
+        description: Blood manifests with a toolchain pin, with a space or a line break between each file. The first manifest has the current version.
+        type: string
+        default: package.blood
+      pin-files:
+        description: Other files with the Blood version or the checksum of a Blood release file, with a space or a line break between each file.
+        type: string
+        default: ""
+      bloodwork-file:
+        description: File with the full bloodwork commit SHA. It must not have a different commit SHA. Empty = no bloodwork update.
+        type: string
+        default: ""
+      extra-command:
+        description: Command that runs after the pin change and before the commit. Its changes to tracked files are part of the commit.
+        type: string
+        default: ""
+      branch-prefix:
+        description: Start of the branch name. The new versions follow it.
+        type: string
+        default: deps/blood-
+      ci-workflow:
+        description: Workflow file to start on the new branch. It needs the trigger workflow_dispatch. Empty = none.
+        type: string
+        default: ci.yml
+      dry-run:
+        description: Find the update only. Do not make a branch or a pull request.
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner label of the job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of the job.
+        type: number
+        default: 10
+    secrets:
+      token:
+        description: Token that replaces GITHUB_TOKEN. For example, it is necessary when a pin is in .github/workflows.
+        required: false
+
+permissions: {}
+
+jobs:
+  update:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    # A push or a pull request from GITHUB_TOKEN starts no workflow. `actions: write` starts CI on the new branch.
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open a pull request for the new pins
+        uses: $/blood/update-pins
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          manifest-files: ${{ inputs.manifest-files }}
+          pin-files: ${{ inputs.pin-files }}
+          bloodwork-file: ${{ inputs.bloodwork-file }}
+          extra-command: ${{ inputs.extra-command }}
+          branch-prefix: ${{ inputs.branch-prefix }}
+          ci-workflow: ${{ inputs.ci-workflow }}
+          dry-run: ${{ inputs.dry-run }}
+          token: ${{ secrets.token || github.token }}

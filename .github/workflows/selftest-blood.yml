@@ -1,0 +1,77 @@
+name: Self-test Blood
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/blood-ci.yml
+    with:
+      working-directory: fixtures/blood
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/blood-ci.yml
+    with:
+      working-directory: fixtures/blood
+      blood-version: "0.0.30"
+      run-check: false
+      test-command: blood test --release
+      build-command: blood build sample.main --release -o sample-release
+      extra-setup-command: echo ready > setup-note.log
+      extra-command: grep ready setup-note.log
+      artifact-name: blood-sample
+      artifact-path: fixtures/blood/sample-release
+      crap-threshold: 4
+      timeout-minutes: 15
+
+  artifact:
+    needs: custom
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: blood-sample
+      - name: Run the program from the artifact
+        run: |
+          chmod +x sample-release
+          test "$(./sample-release)" = medium
+
+  # The sample project has units with the scores 4 and 6. This job also shows that the local gate works without an action.
+  threshold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: ./blood/setup
+        with:
+          working-directory: fixtures/crap/blood
+      - name: Compare the exit code for each threshold
+        run: bash scripts/selftest-crap-blood.sh fixtures/crap/blood
+
+  # The sample has old pins. Dependabot runs have a token that cannot have these permissions.
+  update:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    uses: ./.github/workflows/update-blood.yml
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    with:
+      working-directory: fixtures/update-blood
+      pin-files: Containerfile
+      bloodwork-file: bloodwork-commit.txt
+      dry-run: true

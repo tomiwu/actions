@@ -1,0 +1,8 @@
+namespace limits
+
+test "four gives each value" {
+    assert four(0) == 1
+    assert four(1) == 2
+    assert four(2) == 3
+    assert four(3) == 4
+}

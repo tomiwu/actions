@@ -1,0 +1,23 @@
+namespace limits
+
+// Complexity 4 and full coverage: the score is 4.
+pub fn four(n: i64) -> i64 {
+    if n < 1 {
+        1
+    } else if n < 2 {
+        2
+    } else if n < 3 {
+        3
+    } else {
+        4
+    }
+}
+
+// Complexity 2 and no coverage: the score is 6.
+pub fn missing(n: i64) -> i64 {
+    if n < 1 {
+        1
+    } else {
+        2
+    }
+}

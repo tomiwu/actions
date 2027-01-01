@@ -1,0 +1,54 @@
+name: Blood pin update
+description: Opens a pull request when Blood or bloodwork has a newer version than the pin. Use it after a checkout.
+inputs:
+  working-directory:
+    description: Directory of the files with the pins.
+    default: .
+  manifest-files:
+    description: Blood manifests with a toolchain pin, with a space or a line break between each file. The first manifest has the current version.
+    default: package.blood
+  pin-files:
+    description: Other files with the Blood version or the checksum of a Blood release file, with a space or a line break between each file.
+    default: ""
+  bloodwork-file:
+    description: File with the full bloodwork commit SHA. It must not have a different commit SHA. Empty = no bloodwork update.
+    default: ""
+  extra-command:
+    description: Command that runs after the pin change and before the commit. Its changes to tracked files are part of the commit.
+    default: ""
+  branch-prefix:
+    description: Start of the branch name. The new versions follow it.
+    default: deps/blood-
+  ci-workflow:
+    description: Workflow file to start on the new branch. It needs the trigger workflow_dispatch. Empty = none.
+    default: ci.yml
+  dry-run:
+    description: Find the update only. Do not make a branch or a pull request.
+    default: "false"
+  token:
+    description: Token that pushes the branch, starts CI and opens the pull request.
+    default: ${{ github.token }}
+  node-version:
+    description: Node.js version that runs the shared script. It must be 24 or later.
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Open a pull request for the new pins
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        BASE_BRANCH: ${{ github.ref_name }}
+        MANIFEST_FILES: ${{ inputs.manifest-files }}
+        PIN_FILES: ${{ inputs.pin-files }}
+        BLOODWORK_FILE: ${{ inputs.bloodwork-file }}
+        EXTRA_COMMAND: ${{ inputs.extra-command }}
+        BRANCH_PREFIX: ${{ inputs.branch-prefix }}
+        CI_WORKFLOW: ${{ inputs.ci-workflow }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/update-blood.sh"

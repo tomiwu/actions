@@ -9,7 +9,7 @@ This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
 ## Status
 
 The repository is in setup. The workflows and actions come from the issues of this repository.
-Available: [TypeScript](docs/typescript.md), [Scala](docs/scala.md), [Rust](docs/rust.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
+Available: [TypeScript](docs/typescript.md), [Scala](docs/scala.md), [Rust](docs/rust.md), [Blood](docs/blood.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
 and the [Sandcastle stale-work check](docs/stale-work.md).
 The first release is `v1.0.0`. Until that release, do not call this repository from a project.
 
@@ -123,6 +123,7 @@ See [docs/protect-main.md](docs/protect-main.md) for the options.
 - [docs/typescript.md](docs/typescript.md): inputs of the TypeScript workflow and actions.
 - [docs/scala.md](docs/scala.md): inputs of the Scala workflow and actions.
 - [docs/rust.md](docs/rust.md): inputs of the Rust workflow and actions.
+- [docs/blood.md](docs/blood.md): inputs of the Blood workflow, actions and pin-update workflow.
 - [docs/dependabot-auto-merge.md](docs/dependabot-auto-merge.md): sample caller, inputs and behaviour of the auto-merge workflow.
 - [docs/release.md](docs/release.md): sample caller, inputs and behaviour of the release workflow.
 - [docs/stale-work.md](docs/stale-work.md): sample caller, inputs and behaviour of the stale-work check.

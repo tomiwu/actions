@@ -1,0 +1,50 @@
+name: Blood CRAP check
+description: Fails when the CRAP score of a Blood unit is equal to or more than the threshold. Use it after the Blood setup action.
+inputs:
+  working-directory:
+    description: Project directory.
+    default: .
+  crap-threshold:
+    description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+    default: "6"
+  crap-command:
+    description: Command that replaces the shared CRAP script. It gets the limit in the variable CRAP_THRESHOLD.
+    default: ""
+  crap-coverage-file:
+    description: LCOV report, relative to the project directory. Empty = bloodwork measures the coverage.
+    default: ""
+  crap4blood-version:
+    description: Full commit SHA of tomiwu/crap4blood.
+    default: c4b6c0ea047f877968b6de689155883ca68d2a56
+  bloodwork-version:
+    description: Full commit SHA of gothammm/bloodwork.
+    default: 64d0f8ae65b8fe1141298f7d316a8340973706ba
+  node-version:
+    description: Node.js version that runs the shared CRAP script. It must be 24 or later.
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - name: Run the CRAP command of the caller
+      if: inputs.crap-command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.crap-command }}
+        CRAP_THRESHOLD: ${{ inputs.crap-threshold }}
+      run: bash -eo pipefail -c "$COMMAND"
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      if: inputs.crap-command == ''
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Check the CRAP score of each Blood unit
+      if: inputs.crap-command == ''
+      shell: bash
+      env:
+        ROOT: ${{ inputs.working-directory }}
+        THRESHOLD: ${{ inputs.crap-threshold }}
+        COVERAGE_FILE: ${{ inputs.crap-coverage-file }}
+        CRAP4BLOOD_VERSION: ${{ inputs.crap4blood-version }}
+        BLOODWORK_VERSION: ${{ inputs.bloodwork-version }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/crap-blood.sh" --root="$ROOT" --threshold="$THRESHOLD" --lcov="$COVERAGE_FILE"

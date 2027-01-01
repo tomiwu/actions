@@ -9,6 +9,7 @@
 dependabot/auto-merge/  composite action of the auto-merge workflow
 release/                composite action of the release workflow
 stale-work/             composite action of the stale-work check
+blood/update-pins/      composite action of the Blood pin update
 scripts/                one script per check, used by Actions and by the local gate
 src/                    TypeScript logic of the scripts
 fixtures/<lang>/        small sample projects for the self-test workflows

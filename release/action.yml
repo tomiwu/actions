@@ -1,0 +1,57 @@
+name: Release
+description: Makes a checksum file for the artifacts of this run and a GitHub Release with generated notes.
+inputs:
+  artifact-name:
+    description: Name of the workflow artifact, or a glob pattern for more than one artifact.
+    default: release-artifacts
+  checksum-file:
+    description: Name of the checksum file.
+    default: SHA256SUMS
+  draft:
+    description: Make a draft release.
+    default: "false"
+  prerelease:
+    description: Mark the release as a prerelease.
+    default: "false"
+  dry-run:
+    description: Make the checksum file only. Do not check the tag and do not make a release.
+    default: "false"
+outputs:
+  checksums:
+    description: Text of the checksum file. Empty for a moving tag.
+    value: ${{ steps.release.outputs.checksums }}
+runs:
+  using: composite
+  steps:
+    - name: Check the artifact name and make a directory for this release
+      id: prepare
+      shell: bash
+      env:
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+      run: |
+        if [[ ! "$ARTIFACT_NAME" =~ [^[:space:]] ]]; then
+          echo "::error::Set artifact-name to a name or a pattern."
+          exit 1
+        fi
+        directory=$(mktemp -d "$RUNNER_TEMP/release.XXXXXXXX")
+        echo "directory=$directory" >> "$GITHUB_OUTPUT"
+    - name: Download the artifacts
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ inputs.artifact-name }}
+        path: ${{ steps.prepare.outputs.directory }}/.artifacts
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - name: Make the checksum file and the release
+      id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ASSETS: ${{ steps.prepare.outputs.directory }}
+        CHECKSUM_FILE: ${{ inputs.checksum-file }}
+        DRAFT: ${{ inputs.draft }}
+        PRERELEASE: ${{ inputs.prerelease }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: node "$GITHUB_ACTION_PATH/../src/release.ts"

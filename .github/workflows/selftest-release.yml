@@ -1,0 +1,74 @@
+name: Self-test release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Put one file in a subdirectory
+        run: |
+          mkdir -p dist/z
+          cp fixtures/release/alpha.txt dist/z/
+          cp fixtures/release/beta.txt dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifacts
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-other
+          path: fixtures/release/gamma.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  defaults:
+    needs: build
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+    with:
+      dry-run: true
+
+  custom:
+    needs: build
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+    with:
+      dry-run: true
+      artifact-name: release-*
+      checksum-file: release-other
+      draft: true
+      prerelease: true
+      timeout-minutes: 5
+
+  check:
+    needs: [defaults, custom]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the checksums with the output of sha256sum
+        working-directory: fixtures/release
+        env:
+          DEFAULTS: ${{ needs.defaults.outputs.checksums }}
+          CUSTOM: ${{ needs.custom.outputs.checksums }}
+        run: |
+          diff <(sha256sum alpha.txt beta.txt) <(echo "$DEFAULTS")
+          diff <(sha256sum alpha.txt beta.txt gamma.txt) <(echo "$CUSTOM")

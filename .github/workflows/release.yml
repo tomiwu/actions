@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: Name of the workflow artifact, or a glob pattern for more than one artifact.
+        type: string
+        default: release-artifacts
+      checksum-file:
+        description: Name of the checksum file.
+        type: string
+        default: SHA256SUMS
+      draft:
+        description: Make a draft release.
+        type: boolean
+        default: false
+      prerelease:
+        description: Mark the release as a prerelease.
+        type: boolean
+        default: false
+      dry-run:
+        description: Make the checksum file only. Do not check the tag and do not make a release.
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner label of the job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of the job.
+        type: number
+        default: 10
+    outputs:
+      checksums:
+        description: Text of the checksum file. Empty for a moving tag.
+        value: ${{ jobs.release.outputs.checksums }}
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: write
+    outputs:
+      checksums: ${{ steps.release.outputs.checksums }}
+    steps:
+      - name: Make the checksum file and the release
+        id: release
+        uses: $/release
+        with:
+          artifact-name: ${{ inputs.artifact-name }}
+          checksum-file: ${{ inputs.checksum-file }}
+          draft: ${{ inputs.draft }}
+          prerelease: ${{ inputs.prerelease }}
+          dry-run: ${{ inputs.dry-run }}

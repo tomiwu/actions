@@ -6,6 +6,7 @@
 .github/workflows/      reusable workflows (<lang>-ci.yml, auto-merge, release, stale-work)
 <lang>/setup/action.yml composite setup action per language
 dependabot/auto-merge/  composite action of the auto-merge workflow
+release/                composite action of the release workflow
 scripts/                one script per check, used by Actions and by the local gate
 src/                    TypeScript logic of the scripts
 fixtures/<lang>/        small sample projects for the self-test workflows

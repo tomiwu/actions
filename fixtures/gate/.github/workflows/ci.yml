@@ -1,0 +1,24 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: tomiwu/actions/.github/workflows/typescript-ci.yml@v1
+    with:
+      working-directory: .
+      node-version: "24"
+      crap-threshold: 6
+  gate:
+    needs: [ci]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every needed job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: '[[ "$RESULTS" =~ ^success( success)*$ ]]'

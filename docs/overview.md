@@ -22,6 +22,8 @@ The folders are made by the issues. At setup time only the documents and the loo
 3. The caller adds the job `gate`. The job `gate` needs `ci` and fails unless the result is `success`.
 4. Branch protection and the loop require only `gate`.
 
+See [gate-job.md](gate-job.md) for the complete example.
+
 ## Inputs (common to all language workflows)
 
 | Input | Default | Meaning |

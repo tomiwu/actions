@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Runs the real crap4s on a project with units that have the scores 4 and 6.
-# A score that is equal to the threshold must fail.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
 root=${1:?usage: selftest-crap-scala.sh directory}
 
 expect() {
-  local code=0
-  echo "threshold ${2:-default}, expected exit code $1"
-  bash "$here/crap-scala.sh" --root="$root" --threshold="$2" || code=$?
-  if [[ $code != "$1" ]]; then echo "the exit code is $code" >&2; exit 1; fi
+  local limit=$1 status=$2 failed=$3 code=0 report
+  echo "threshold ${limit:-default}, expected exit code $status"
+  report=$(bash "$(dirname "$0")/crap-scala.sh" --root="$root" --threshold="$limit") || code=$?
+  echo "$report"
+  [[ $code == "$status" ]]
+  grep -Fxq "crap: 2 unit(s), $failed with a score of ${limit:-6} or more" <<< "$report"
 }
 
-expect 1 ''
-expect 1 6
-expect 0 6.01
-expect 1 4
+expect '' 1 1
+expect 6 1 1
+expect 6.01 0 0
+expect 4.01 1 1
+expect 4 1 2

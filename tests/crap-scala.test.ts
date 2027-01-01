@@ -6,13 +6,14 @@ import { makeRepo, runScript } from "./helpers.ts";
 
 // crap4s v0.2.1 fails only when a score is above its threshold. The fake tool does the same.
 const FAKE = `#!/usr/bin/env node
-const { SCORES = "", CRAP4S_STATUS, CRAP4S_SILENT } = process.env;
+const { SCORES = "", CRAP4S_STATUS, CRAP4S_SUMMARY } = process.env;
 const args = process.argv.slice(2);
 const limit = Number(args[args.indexOf("--threshold") + 1]);
 const scores = SCORES.split(" ").filter(Boolean).map(Number);
 const failed = scores.filter((score) => score > limit).length;
 console.log("args: " + args.join(" "));
-if (!CRAP4S_SILENT) console.log(failed ? "FAIL " + failed + "/" + scores.length + " max=1.00" : "PASS " + scores.length + " max=1.00");
+const summary = failed ? "FAIL " + failed + "/" + scores.length : "PASS " + scores.length;
+console.log(CRAP4S_SUMMARY ?? summary + " max=1.00");
 console.error("Warning: sample");
 process.exitCode = CRAP4S_STATUS ? Number(CRAP4S_STATUS) : failed ? 1 : 0;
 `;
@@ -66,11 +67,24 @@ test("an empty report fails", () => {
   expect(crap("")).toMatchObject({ code: 1, text: expect.stringContaining("the report is empty") });
 });
 
+test.each([
+  ["4 6", 0],
+  ["3 6", 1],
+  ["5 6", 1],
+])("the threshold self-test checks both failing units for scores %s", (scores, status) => {
+  const root = makeRepo({ [TASTY]: "" });
+  const result = runScript("selftest-crap-scala.sh", [root], { ...env, SCORES: scores });
+  expect(result.status, result.output).toBe(status);
+});
+
 test.each<[string, string[], Record<string, string>, string[], string]>([
   ["no TASTy files", [], {}, [], "no TASTy files"],
   ["a crap4s error", [], { CRAP4S_STATUS: "2" }, [TASTY], "crap4s"],
-  ["a broken tool with no summary", [], { CRAP4S_SILENT: "1" }, [TASTY], "crap4s"],
-  ["a broken tool that stops with the code 1", [], { CRAP4S_SILENT: "1", CRAP4S_STATUS: "1" }, [TASTY], "crap4s"],
+  ["a broken tool with no summary", [], { CRAP4S_SUMMARY: "" }, [TASTY], "crap4s"],
+  ["a broken tool that stops with the code 1", [], { CRAP4S_SUMMARY: "", CRAP4S_STATUS: "1" }, [TASTY], "crap4s"],
+  ["an invalid score", [], { CRAP4S_SUMMARY: "PASS 1 max=NaN" }, [TASTY], "crap4s"],
+  ["a failure with no failed units", [], { CRAP4S_SUMMARY: "FAIL 0/1 max=1.00" }, [TASTY], "crap4s"],
+  ["an incomplete final report", [], { CRAP4S_SUMMARY: "PASS 1 max=1.00\n\nFAIL" }, [TASTY], "crap4s"],
   ["a summary that does not agree with the exit code", [], { CRAP4S_STATUS: "1" }, [TASTY], "crap4s"],
   ["a bad threshold", ["--threshold", "six"], {}, [TASTY], "threshold"],
   ["a threshold of 0", ["--threshold", "0"], {}, [TASTY], "threshold"],

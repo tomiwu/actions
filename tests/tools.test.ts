@@ -34,6 +34,8 @@ test("only a verified archive can supply a cached binary", () => {
   vi.stubEnv("SHELLCHECK_SHA256", checksum);
   const path = ensureTool("shellcheck");
   expect(execFileSync(path, ["--version"], { encoding: "utf8" })).toContain("0.12.0");
+  writeFileSync(path, "#!/bin/sh\necho 'version: 0.11.0'\n");
+  expect(execFileSync(ensureTool("shellcheck"), ["--version"], { encoding: "utf8" })).toContain("0.12.0");
   vi.stubEnv("SHELLCHECK_SHA256", "0".repeat(64));
   expect(() => ensureTool("shellcheck")).toThrow("wrong checksum");
   unlinkSync(archive);
@@ -48,7 +50,7 @@ test.each([
     execFileSync("tar", ["-cz", "-C", root, file.slice(root.length + 1)])],
 ])("the tool %s comes from a verified release file", (name, prefix, version, member, pack) => {
   const root = makeRepo({
-    [member]: "#!/bin/sh\necho sample\n",
+    [member]: `#!/bin/sh\nif [ "$1" = --version ]; then echo "${version.replace("v", "")}"; else echo sample; fi\n`,
     "bin/curl": '#!/bin/sh\nfor url; do :; done\necho "$url" > "$URL_FILE"\nwhile [ "$1" != "-o" ]; do shift; done\ncp "$ARCHIVE" "$2"\n',
   });
   const archive = join(root, "release-file");
@@ -63,6 +65,10 @@ test.each([
   vi.stubEnv(`${prefix}_SHA256`, createHash("sha256").update(readFileSync(archive)).digest("hex"));
   const path = ensureTool(name);
   expect(execFileSync(path, { encoding: "utf8" })).toBe("sample\n");
+  if (name === "crap4s") {
+    writeFileSync(path, "#!/bin/sh\necho broken\n");
+    expect(execFileSync(ensureTool(name), { encoding: "utf8" })).toBe("sample\n");
+  }
   expect(readFileSync(join(root, "url"), "utf8")).toContain(`/releases/download/v${version.replace("v", "")}/${name}`);
   unlinkSync(archive);
   expect(ensureTool(name)).toBe(path);

@@ -107,23 +107,28 @@ function release(name: string, { tool, prefix, version, checksum }: ReturnType<t
   const expected = checksum || (version === tool.version ? pinned : "");
   if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error(`set ${prefix}_SHA256 for ${version}`);
   const url = `https://github.com/${tool.repo}/releases/download/v${version}/${tool.file(version, asset)}`;
-  return { url, expected };
+  return { url, expected, member: tool.member?.(version) ?? name };
 }
 
 export function ensureTool(name: string): string {
   const options = settings(name);
   const { tool, version, checksum } = options;
   if (!checksum && hasVersion(name, version)) return execFileSync("which", [name], { encoding: "utf8" }).trim();
-  return join(install(name, options), tool.command ?? "");
+  const { url, expected, member } = release(name, options);
+  const target = resolve(options.dir, `${name}-${version}`, expected, name);
+  if (!cached(name, target, options, expected)) download(url, expected, member, target);
+  return join(target, tool.command ?? "");
 }
 
-function install(name: string, options: ReturnType<typeof settings>): string {
-  const { tool, version, dir } = options;
-  const { url, expected } = release(name, options);
-  // The path contains the checksum, and a download puts the complete tool there in one step.
-  const target = resolve(dir, `${name}-${version}`, expected, name);
-  if (!existsSync(target)) download(url, expected, tool.member?.(version) ?? name, target);
-  return target;
+function cached(name: string, target: string, { tool, version }: ReturnType<typeof settings>, expected: string) {
+  if (!existsSync(target)) return false;
+  if (tool.command) return existsSync(join(target, tool.command));
+  // crap4s has no --version option. Its release file is the executable.
+  return name === "crap4s" ? sha256(target) === expected : hasVersion(target, version);
+}
+
+function sha256(file: string) {
+  return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
 function download(url: string, expected: string, member: string, target: string) {
@@ -132,7 +137,7 @@ function download(url: string, expected: string, member: string, target: string)
   try {
     const file = join(tmp, "release-file");
     execFileSync("curl", ["-fsSL", "--retry", "3", "-o", file, url]);
-    const actual = createHash("sha256").update(readFileSync(file)).digest("hex");
+    const actual = sha256(file);
     if (actual !== expected) throw new Error(`wrong checksum for ${url}: ${actual}`);
     renameSync(unpack(url, file, member, tmp), target);
   } finally {

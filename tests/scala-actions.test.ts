@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { parse } from "yaml";
+import { runScalaTask } from "../scripts/run-scala.ts";
 import { makeRepo, repoRoot, runScript } from "./helpers.ts";
 
 const read = (path: string) => readFileSync(join(repoRoot, path), "utf8");
@@ -13,6 +14,13 @@ const workflow = load(".github/workflows/scala-ci.yml");
 const setup = load("scala/setup/action.yml");
 const task = load("scala/run/action.yml");
 const crap = load("scala/crap/action.yml");
+
+beforeEach(() => {
+  for (const name of ["BUILD_TOOL", "COMMAND", "SCALA_VERSION", "SCALA_CLI_VERSION", "SCALA_CLI_SHA256"]) {
+    vi.stubEnv(name, undefined);
+  }
+});
+afterEach(() => vi.unstubAllEnvs());
 
 test("the workflow has the specified inputs, and all are optional", () => {
   const { inputs } = workflow.on.workflow_call;
@@ -140,6 +148,44 @@ test("the coverage task of sbt keeps only the classpath lines", () => {
   expect(readFileSync(join(root, "target/crap/classpath.txt"), "utf8")).toBe("/a.jar:/b.jar\n");
   expect(readFileSync(join(root, "calls.log"), "utf8")).toContain(`-coverage-out:${root}/target/crap/coverage`);
   expect(runScript("run-scala.sh", ["coverage"], { ...env, STATUS: "3" }, root).status).toBe(3);
+});
+
+test("sbt coverage quotes the project path in the Scala options", () => {
+  const root = makeRepo({ "bin/sbt": '#!/bin/sh\necho "$2"\necho /a.jar\n', 'a"b/build.sbt': "" });
+  const env = { PATH: `${root}/bin:${process.env.PATH}`, BUILD_TOOL: "sbt" };
+  const result = runScript("run-scala.sh", ["coverage"], env, join(root, 'a"b'));
+  expect(result.output).toContain(`"-sourceroot:${root}/a\\"b"`);
+});
+
+test.each(["mill", "sbt", "scala-cli"])("coverage fails when %s gives no classpath", (tool) => {
+  const root = makeRepo({ mill: "#!/bin/sh\necho '[]'\n", "bin/sbt": echo, "bin/scala-cli": "#!/bin/sh\n" });
+  const env = { PATH: `${root}/bin:${process.env.PATH}`, BUILD_TOOL: tool };
+  expect(runScript("run-scala.sh", ["coverage"], env, root)).toMatchObject({
+    status: 2, output: expect.stringContaining("classpath"),
+  });
+});
+
+test("Mill accepts compact JSON and keeps special characters in paths", async () => {
+  const entries = ["$COURSIER/a.jar", '/a"b/classes'];
+  const root = makeRepo({
+    mill: '#!/bin/sh\n[ "$3" != show ] || cat classpath.json\n',
+    "classpath.json": JSON.stringify(entries),
+  });
+  vi.stubEnv("COURSIER_CACHE", "/a&b");
+  const previous = process.cwd();
+  try {
+    process.chdir(root);
+    await runScalaTask("mill", "coverage");
+  } finally {
+    process.chdir(previous);
+  }
+  expect(readFileSync(join(root, "target/crap/classpath.txt"), "utf8")).toBe('/a&b/a.jar\n/a"b/classes\n');
+});
+
+test("a failed Scala CLI task keeps its exit code", async () => {
+  const root = makeRepo({ "scala-cli": "#!/bin/sh\nexit 3\n" });
+  vi.stubEnv("PATH", `${root}:${process.env.PATH}`);
+  await expect(runScalaTask("scala-cli", "test")).rejects.toMatchObject({ cause: 3 });
 });
 
 test("the coverage task of Mill changes the classpath references to paths", () => {

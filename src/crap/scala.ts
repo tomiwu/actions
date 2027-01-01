@@ -1,4 +1,3 @@
-// The CRAP check for Scala. It runs crap4s on the data of `scripts/run-scala.sh coverage`.
 import { spawnSync } from "node:child_process";
 import { globSync } from "node:fs";
 import { join } from "node:path";
@@ -82,19 +81,20 @@ function check(args: string[]): Result {
 }
 
 function evaluate(output: string, status: number | null, threshold: number): Result {
-  const { units, failed, code } = readSummary(output);
-  if (status !== code) return { code: 2, text: `crap: crap4s stopped with the exit code ${status}` };
+  const summary = readSummary(output);
+  if (status !== summary?.code) return { code: 2, text: `crap: invalid crap4s report or exit code ${status}` };
+  const { units, failed, code } = summary;
   if (units === 0) return { code: 1, text: "crap: TASTy files exist, but the report is empty" };
   return { code, text: `crap: ${units} unit(s), ${failed} with a score of ${threshold} or more` };
 }
 
-/** Reads the last line of crap4s: `PASS <units> max=<score>` or `FAIL <failed>/<units> max=<score>`. */
-function readSummary(output: string): { units: number; failed: number; code?: 0 | 1 } {
-  const match = /^(?:PASS |FAIL (\d+)\/)(\d+) max=.*\n$/m.exec(output);
-  // Without a summary there is no expected exit code. Then each exit code is an error.
-  if (!match) return { units: 0, failed: 0 };
+function readSummary(output: string): { units: number; failed: number; code: 0 | 1 } | undefined {
+  const match = /(?:^|\n)(?:PASS |FAIL ([1-9]\d*)\/)(\d+) max=\d+(?:\.\d+)?$/.exec(output.trimEnd());
+  if (!match) return;
   const failed = Number(match[1] ?? 0);
-  return { units: Number(match[2]), failed, code: failed > 0 ? 1 : 0 };
+  const units = Number(match[2]);
+  if (failed > units) return;
+  return { units, failed, code: failed > 0 ? 1 : 0 };
 }
 
 if (import.meta.main) {

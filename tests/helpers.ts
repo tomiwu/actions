@@ -20,11 +20,15 @@ export function makeRepo(files: Record<string, string>): string {
 }
 
 /** Runs a script of this repository outside Actions, in the same way as the local gate. */
-export function runScript(name: string, args: string[] = [], env: Record<string, string> = {}) {
+export function runScript(name: string, args: string[] = [], env: Record<string, string> = {}, cwd = repoRoot) {
+  return run("bash", [resolve(repoRoot, "scripts", name), ...args], env, cwd);
+}
+
+export function run(command: string, args: string[], env: Record<string, string> = {}, cwd = repoRoot) {
   // A nested vitest process must not read the worker variables of this process.
-  const inherited = Object.entries(process.env).filter(([key]) => !/^(VITEST|NODE_ENV|CRAP_)/.test(key));
-  const result = spawnSync("bash", [resolve(repoRoot, "scripts", name), ...args], {
-    cwd: repoRoot,
+  const inherited = Object.entries(process.env).filter(([key]) => !/^(VITEST|NODE_ENV|CRAP_|COVERAGE_|npm_)/.test(key));
+  const result = spawnSync(command, args, {
+    cwd,
     encoding: "utf8",
     env: { ...Object.fromEntries(inherited), ...env },
   });

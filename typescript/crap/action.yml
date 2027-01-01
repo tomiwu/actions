@@ -1,0 +1,65 @@
+name: TypeScript CRAP check
+description: Fails when the CRAP score of a TypeScript unit is equal to or more than the threshold.
+inputs:
+  working-directory:
+    description: Project directory.
+    default: .
+  test-command:
+    description: Test command. If coverage-command is empty, the action runs this command with the option --coverage.
+    default: ""
+  coverage-command:
+    description: Command that makes the coverage report. If test-command is empty also, the action uses the existing report.
+    default: ""
+  coverage-file:
+    description: Istanbul JSON or LCOV report. If it is empty, the action uses coverage/coverage-final.json or coverage/lcov.info.
+    default: ""
+  crap-threshold:
+    description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+    default: "6"
+  crap-command:
+    description: Command that replaces the shared CRAP script. It gets the limit in the variable CRAP_THRESHOLD.
+    default: ""
+  crap-sources:
+    description: Source directories, with a space between each directory.
+    default: src scripts
+  node-version:
+    description: Node.js version that runs the shared CRAP script. It must be 24 or later.
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - name: Run the tests with coverage
+      if: inputs.coverage-command != '' || inputs.test-command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TEST_COMMAND: ${{ inputs.test-command }}
+        COVERAGE_COMMAND: ${{ inputs.coverage-command }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/coverage-typescript.sh"
+    - name: Run the CRAP command of the caller
+      if: inputs.crap-command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.crap-command }}
+        CRAP_THRESHOLD: ${{ inputs.crap-threshold }}
+      run: bash -eo pipefail -c "$COMMAND"
+    # The project can use a Node.js version that cannot run the CRAP script.
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      if: inputs.crap-command == ''
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Check the CRAP score of each TypeScript unit
+      if: inputs.crap-command == ''
+      shell: bash
+      env:
+        ROOT: ${{ inputs.working-directory }}
+        COVERAGE_FILE: ${{ inputs.coverage-file }}
+        THRESHOLD: ${{ inputs.crap-threshold }}
+        SOURCES: ${{ inputs.crap-sources }}
+      run: |
+        repository="$GITHUB_ACTION_PATH/../.."
+        npm ci --prefix "$repository" --omit=dev --ignore-scripts --no-audit --no-fund
+        node "$repository/scripts/crap-typescript.mts" --root="$ROOT" --source="$SOURCES" \
+          --coverage="$COVERAGE_FILE" --threshold="$THRESHOLD"

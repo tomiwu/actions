@@ -1,0 +1,33 @@
+name: Self-test TypeScript
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/typescript-ci.yml
+    with:
+      working-directory: fixtures/typescript
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/typescript-ci.yml
+    with:
+      working-directory: fixtures/typescript
+      node-version: "24.24.0"
+      install-command: npm ci --ignore-scripts
+      run-format: false
+      lint-command: npm run lint -- --pretty false
+      extra-setup-command: echo ready > coverage-note.log
+      extra-command: grep ready coverage-note.log
+      coverage-command: npm run test -- --coverage --coverage.reporter=lcovonly
+      coverage-file: coverage/lcov.info
+      crap-sources: src
+      crap-threshold: 4
+      timeout-minutes: 10

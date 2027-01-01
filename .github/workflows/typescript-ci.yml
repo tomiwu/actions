@@ -1,0 +1,189 @@
+name: TypeScript CI
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Project directory in the caller.
+        type: string
+        default: .
+      node-version:
+        description: Node.js version.
+        type: string
+        default: "24"
+      package-manager:
+        description: Package manager, one of npm, pnpm and yarn.
+        type: string
+        default: npm
+      install-command:
+        description: Install command. Empty = clean install with the package manager.
+        type: string
+        default: ""
+      format-command:
+        description: Command of the job format.
+        type: string
+        default: npm run format
+      lint-command:
+        description: Command of the job lint.
+        type: string
+        default: npm run lint
+      typecheck-command:
+        description: Command of the job typecheck.
+        type: string
+        default: npm run typecheck
+      test-command:
+        description: Command of the job test.
+        type: string
+        default: npm run test
+      coverage-command:
+        description: Command that makes the coverage report in the job crap. Empty = test-command with --coverage.
+        type: string
+        default: ""
+      extra-setup-command:
+        description: Command that runs after the install in each job.
+        type: string
+        default: ""
+      extra-command:
+        description: Command that runs after the tests in the job test.
+        type: string
+        default: ""
+      crap-threshold:
+        description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+        type: number
+        default: 6
+      crap-command:
+        description: Command that replaces the shared CRAP script. It gets the limit in CRAP_THRESHOLD.
+        type: string
+        default: ""
+      crap-sources:
+        description: Source directories for the shared CRAP script, with a space between each directory.
+        type: string
+        default: src scripts
+      coverage-file:
+        description: Coverage report. Empty = coverage/coverage-final.json or coverage/lcov.info.
+        type: string
+        default: ""
+      run-format:
+        description: Run the job format.
+        type: boolean
+        default: true
+      run-lint:
+        description: Run the job lint.
+        type: boolean
+        default: true
+      run-typecheck:
+        description: Run the job typecheck.
+        type: boolean
+        default: true
+      run-crap:
+        description: Run the job crap.
+        type: boolean
+        default: true
+      runs-on:
+        description: Runner label of each job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of each job.
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+
+# `$/` is this repository at the commit of this workflow, also when a different repository calls the workflow.
+jobs:
+  format:
+    if: inputs.run-format
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup
+        uses: $/typescript/setup
+        with:
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          working-directory: ${{ inputs.working-directory }}
+          install-command: ${{ inputs.install-command }}
+      - &extra-setup
+        name: Run the extra setup command
+        if: inputs.extra-setup-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.extra-setup-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+      - name: Check the format
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.format-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  lint:
+    if: inputs.run-lint
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Lint the code
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.lint-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  typecheck:
+    if: inputs.run-typecheck
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Check the types
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.typecheck-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  test:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Run the tests
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.test-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+      - name: Run the extra command
+        if: inputs.extra-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.extra-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  crap:
+    if: inputs.run-crap
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Check the CRAP score
+        uses: $/typescript/crap
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          test-command: ${{ inputs.test-command }}
+          coverage-command: ${{ inputs.coverage-command }}
+          coverage-file: ${{ inputs.coverage-file }}
+          crap-threshold: ${{ inputs.crap-threshold }}
+          crap-command: ${{ inputs.crap-command }}
+          crap-sources: ${{ inputs.crap-sources }}

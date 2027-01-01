@@ -84,6 +84,38 @@ test("a composite run step needs a shell even though a workflow step does not", 
   expect(result.status).not.toBe(0);
 });
 
+const callerOf = (path: string, input: string) => workflow(`uses: $/${path}\n        with: { ${input}: "2" }`);
+
+test("actionlint checks the inputs of an action with the self-repository syntax", () => {
+  const files = (input: string) => ({
+    ".github/workflows/ci.yml": callerOf("sample/setup", input),
+    "sample/setup/action.yml": action('echo "$VERSION"'),
+  });
+  expect(runScript("check-actionlint.sh", [makeRepo(files("version"))]).status).toBe(0);
+  const result = runScript("check-actionlint.sh", [makeRepo(files("missing"))]);
+  expect(result.output).toContain('input "missing" is not defined');
+  expect(result.output).toContain(".github/workflows/ci.yml");
+  expect(result.status).toBe(1);
+});
+
+test("a self-repository path that does not exist is an error", () => {
+  const root = makeRepo({ ".github/workflows/ci.yml": callerOf("sample/none", "version") });
+  const result = runScript("check-actionlint.sh", [root]);
+  expect(result.output).toContain("$/sample/none");
+  expect(result.status).not.toBe(0);
+});
+
+test("zizmor checks the composite actions outside .github by default", () => {
+  const root = makeRepo({
+    ".github/workflows/ci.yml": cleanWorkflow,
+    "sample/setup/action.yml": action("echo ${{ inputs.version }}"),
+  });
+  const result = runScript("check-zizmor.sh", [], {}, root);
+  expect(result.output).toContain("template-injection");
+  expect(result.output).toContain("sample/setup/action.yml");
+  expect(result.status).not.toBe(0);
+});
+
 test("zizmor passes on a clean workflow", () => {
   const root = makeRepo({ ".github/workflows/ci.yml": cleanWorkflow });
   expect(runScript("check-zizmor.sh", [join(root, ".github")]).status).toBe(0);

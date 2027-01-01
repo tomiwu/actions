@@ -16,14 +16,16 @@ export interface FileCoverage {
 
 // In source order, the last match is the innermost unit.
 export function unitCoverage(units: readonly { body: Range }[], file: FileCoverage): number[] {
-  const totals = units.map(() => ({ all: 0, covered: 0 }));
+  const counts = units.map((): (number | undefined)[] => []);
   for (const [id, statement] of Object.entries(file.statementMap)) {
-    const total = totals[units.findLastIndex((unit) => contains(unit.body, statement.start))];
-    if (!total) continue;
-    total.all += 1;
-    if (wasCovered(file.s[id])) total.covered += 1;
+    counts[units.findLastIndex((unit) => contains(unit.body, statement.start))]?.push(file.s[id]);
   }
-  return totals.map(({ all, covered }) => (all === 0 ? 0 : covered / all));
+  return counts.map(coveredRatio);
+}
+
+/** The ratio of the counts above 0. A unit without a count has no coverage. */
+export function coveredRatio(counts: readonly (number | undefined)[]): number {
+  return counts.length === 0 ? 0 : counts.filter(wasCovered).length / counts.length;
 }
 
 function wasCovered(count: number | undefined): boolean {

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
 import { requiredChecks } from "../scripts/protect-main.ts";
+import { gitFiles } from "../src/lint.ts";
 import { makeRepo, repoRoot, runScript } from "./helpers.ts";
 
 const checks = ["actionlint", "zizmor", "shellcheck", "test", "crap"];
@@ -43,7 +44,8 @@ test.each(["", "zizmor"])("precommit runs CI scripts in order and stops at %j", 
 });
 
 test("each third-party action has a full commit SHA and a version comment", () => {
-  const uses = ciText.split("\n").filter((line) => /uses: (?!\.\/)/.test(line));
+  const files = gitFiles(".github/workflows/*.yml", "*/action.yml");
+  const uses = files.flatMap((file) => read(file).split("\n")).filter((line) => /uses: (?!\.\/|\$\/)/.test(line));
   expect(uses.length).toBeGreaterThan(0);
   for (const line of uses) expect(line).toMatch(/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
 });

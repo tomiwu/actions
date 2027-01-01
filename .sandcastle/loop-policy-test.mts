@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   agentBeforePhase,
+  independentReviewModels,
   effortFor,
   isFormatOnlyFailure,
   limitWait,
@@ -206,15 +207,15 @@ check(
     "Available models",
     "",
     "auto - Auto (default)",
-    "grok-4.7-high - Grok 4.7 High",
-    esc + "[32mgpt-6-luna-medium - GPT-6 Luna Medium" + esc + "[0m",
+    "gpt-6.1-sol-high - Grok 4.7 High",
+    esc + "[32mgemini-4-neon-high - GPT-6 Luna Medium" + esc + "[0m",
     "",
-    "Tip: use --model grok-5-high to switch.",
+    "Tip: use --model gpt-6.3-astra-high to switch.",
   ];
   const listed = parseCursorModels(lines.join(String.fromCharCode(13, 10)));
   check(
     "review models: parse only model id lines",
-    same([...listed], ["auto", "grok-4.7-high", "gpt-6-luna-medium"]),
+    same([...listed], ["auto", "gpt-6.1-sol-high", "gemini-4-neon-high"]),
     JSON.stringify([...listed]),
   );
   check("review agent: default claude", reviewAgent({}) === "claude");
@@ -224,37 +225,46 @@ check(
   const candidates = cursorReviewCandidates({ REVIEW_AGENT: "cursor" });
   check(
     "review models: default order",
-    same(candidates, ["grok-5-high", "grok-4.7-high", "gpt-6-luna-medium"]),
+    same(candidates, ["gpt-6.3-astra-high", "gpt-6.1-sol-high", "gemini-4-neon-high"]),
   );
   const current = availableCursorModels(candidates, listed);
   check(
     "review models: skip unknown id",
-    same(current.models, ["grok-4.7-high", "gpt-6-luna-medium"]) &&
-      same(current.skipped, ["grok-5-high"]),
+    same(current.models, ["gpt-6.1-sol-high", "gemini-4-neon-high"]) &&
+      same(current.skipped, ["gpt-6.3-astra-high"]),
   );
   const future = availableCursorModels(
     candidates,
-    parseCursorModels([...lines, "grok-5-high - Grok 5 High"].join(String.fromCharCode(10))),
+    parseCursorModels([...lines, "gpt-6.3-astra-high - Grok 5 High"].join(String.fromCharCode(10))),
   );
-  check("review models: use Grok 5 when it appears", future.models[0] === "grok-5-high");
+  check("review models: use Astra first when it is available", future.models[0] === "gpt-6.3-astra-high");
   check(
     "review models: custom list trims spaces and removes duplicates",
     same(
       cursorReviewCandidates({
         REVIEW_AGENT: "cursor",
-        REVIEW_CURSOR_MODELS: " gpt-6-luna-medium, ,grok-4.7-high,gpt-6-luna-medium ",
+        REVIEW_CURSOR_MODELS: " gemini-4-neon-high, ,gpt-6.1-sol-high,gemini-4-neon-high ",
       }),
-      ["gpt-6-luna-medium", "grok-4.7-high"],
+      ["gemini-4-neon-high", "gpt-6.1-sol-high"],
     ),
   );
   check(
     "review models: no available model fails",
-    throws(() => availableCursorModels(["grok-5-high"], listed)),
+    throws(() => availableCursorModels(["gpt-6.3-astra-high"], listed)),
   );
   check(
-    "review models: Grok is not allowed outside Cursor review mode",
-    throws(() => cursorReviewCandidates({ REVIEW_AGENT: "claude", REVIEW_CURSOR_MODELS: "grok-4.7-high" })) &&
-      throws(() => cursorReviewCandidates({ REVIEW_CURSOR_MODELS: "grok-5-high" })),
+    "review models: Grok is not allowed for any reviewer",
+    ["claude", "cursor"].every((agent) =>
+      ["grok-4.7-high", "grok-5-high", "cursor-grok-4.6-high"].every((model) =>
+        throws(() => cursorReviewCandidates({ REVIEW_AGENT: agent, REVIEW_CURSOR_MODELS: model })),
+      ),
+    ),
+  );
+  check(
+    "review models: reviewer differs from the author",
+    same(independentReviewModels(candidates, ["claude-opus-5-6"]), candidates) &&
+      same(independentReviewModels(candidates, ["gpt-6.3-astra-high"]), ["gpt-6.1-sol-high", "gemini-4-neon-high"]) &&
+      same(independentReviewModels(candidates, ["gpt-6.3-astra-medium"]), ["gpt-6.1-sol-high", "gemini-4-neon-high"]),
   );
   check(
     "review models: Grok remains prohibited for the implementer",
@@ -272,10 +282,10 @@ check(
 
   const tried: string[] = [];
   const fallback = await runReviewModels<string>(
-    ["grok-5-high", "grok-4.7-high", "gpt-6-luna-medium"],
+    ["gpt-6.3-astra-high", "gpt-6.1-sol-high", "gemini-4-neon-high"],
     async (model) => {
       tried.push(model);
-      return model === "gpt-6-luna-medium"
+      return model === "gemini-4-neon-high"
         ? { ok: true, value: "reviewed" }
         : { ok: false, failure: "failed" };
     },
@@ -284,7 +294,7 @@ check(
   check(
     "review fallback: failure moves through the list",
     fallback.ok && fallback.value === "reviewed" &&
-      same(tried, ["grok-5-high", "grok-4.7-high", "gpt-6-luna-medium"]),
+      same(tried, ["gpt-6.3-astra-high", "gpt-6.1-sol-high", "gemini-4-neon-high"]),
   );
   let successCalls = 0;
   const success = await runReviewModels<string>(
@@ -297,7 +307,7 @@ check(
   );
   check(
     "review fallback: first available model succeeds",
-    success.ok && success.value === "grok-4.7-high" && successCalls === 1,
+    success.ok && success.value === "gpt-6.1-sol-high" && successCalls === 1,
   );
   const exhausted = await runReviewModels<string>(
     current.models,
@@ -306,7 +316,7 @@ check(
   );
   check(
     "review fallback: all failures return an error",
-    !exhausted.ok && exhausted.failure === "failed gpt-6-luna-medium",
+    !exhausted.ok && exhausted.failure === "failed gemini-4-neon-high",
   );
 
   const start = readFileSync(join(import.meta.dirname, "..", "scripts", "start-loop.sh"), "utf8");
@@ -314,7 +324,7 @@ check(
     "start script: Cursor review defaults",
     start.includes("export REVIEW_AGENT=") &&
       start.includes("cursor}") &&
-      start.includes("grok-5-high,grok-4.7-high,gpt-6-luna-medium"),
+      start.includes("gpt-6.3-astra-high,gpt-6.1-sol-high,gemini-4-neon-high"),
   );
   const prompt = readFileSync(join(import.meta.dirname, "review-prompt.md"), "utf8");
   check(
@@ -327,6 +337,40 @@ check(
     "main: implementer models remain restricted",
     main.includes("CURSOR_MODELS.some(isDisallowedCursorModel)") &&
       main.includes("isDisallowedCursorModel(CURSOR_REVIEW_DEFAULT)"),
+  );
+}
+
+{
+  const { stripTypeScriptTypes } = await import("node:module");
+  const source = readFileSync(join(import.meta.dirname, "main.mts"), "utf8");
+  const from = source.indexOf("let protectionDone = false;");
+  const to = source.indexOf("// ---------------------------------------------------------------------------", from);
+  const code = stripTypeScriptTypes(source.slice(from, to)) + "\nreturn ensureProtection;";
+  const run = (exists: boolean, open: boolean) => {
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const ensure = new Function("existsSync", "issueIsOpen", "sh", "console", code)(
+      () => exists,
+      (n: number) => open && n === 2,
+      (cmd: string, args: string[]) => calls.push([cmd, ...args].join(" ")),
+      { log: (m: string) => logs.push(m) },
+    );
+    ensure();
+    ensure();
+    return { calls, logs };
+  };
+  const missing = run(false, true);
+  check(
+    "protection: skip with a log line when the script does not exist",
+    missing.calls.length === 0 && missing.logs.length === 2 &&
+      missing.logs.every((m) => m.includes("Skip branch protection")),
+  );
+  const open = run(true, true);
+  check("protection: wait until the CI issue #2 is closed", open.calls.length === 0);
+  const ready = run(true, false);
+  check(
+    "protection: run once when the script exists and the CI issue is closed",
+    ready.calls.length === 1 && ready.calls[0] === "bash scripts/protect-main.sh",
   );
 }
 

@@ -252,9 +252,9 @@ export const modelOfLabel = (label: string) =>
   label.match(/\(([^)]+)\)/)?.[1] ?? label;
 
 // ---------- Reviewer selection ----------
-// Owner rule 2027-01-01 for actions: Claude writes the code. The Cursor CLI with a Grok model
-// checks the style and reviews the code. Grok models are allowed only for this reviewer.
-export const DEFAULT_REVIEW_CURSOR_MODELS = "grok-5-high,grok-4.7-high,gpt-6-luna-medium";
+// Claude writes the code. The Cursor CLI with a different LLM checks the style and reviews the code.
+// Grok models are not allowed for the reviewer.
+export const DEFAULT_REVIEW_CURSOR_MODELS = "gpt-6.3-astra-high,gpt-6.1-sol-high,gemini-4-neon-high";
 
 type Env = Record<string, string | undefined>;
 
@@ -269,7 +269,7 @@ export function reviewAgent(env: Env = process.env): "claude" | "cursor" {
 }
 
 export function cursorReviewCandidates(env: Env = process.env): string[] {
-  const agent = reviewAgent(env);
+  reviewAgent(env);
   const models = [
     ...new Set(
       (env.REVIEW_CURSOR_MODELS ?? DEFAULT_REVIEW_CURSOR_MODELS)
@@ -278,14 +278,10 @@ export function cursorReviewCandidates(env: Env = process.env): string[] {
         .filter(Boolean),
     ),
   ];
-  const allowed = (m: string) =>
-    !isDisallowedCursorModel(m) ||
-    (agent === "cursor" &&
-      /^grok-[a-z0-9]/.test(m) &&
-      !/composer|fast/.test(m));
+  const allowed = (m: string) => !isDisallowedCursorModel(m) && !/grok/i.test(m);
   if (!models.length || !models.every(allowed))
     throw new Error(
-      `REVIEW_CURSOR_MODELS must contain allowed ids (no Composer 2.5, no -fast; Grok only when REVIEW_AGENT=cursor): ${models.join(",")}`,
+      `REVIEW_CURSOR_MODELS must contain allowed ids (no Composer 2.5, no Grok, no -fast): ${models.join(",")}`,
     );
   return models;
 }
@@ -334,4 +330,13 @@ export async function runReviewModels<T>(
     onFailure(models[i], failure, models[i + 1]);
   }
   return { ok: false, failure };
+}
+
+const llmOf = (model: string) =>
+  model.replace(/-(low|medium|high|xhigh|max|thinking)$/, "");
+
+// The reviewer must be a different LLM than every author of the change.
+export function independentReviewModels(models: string[], authors: string[]): string[] {
+  const used = new Set(authors.map(llmOf));
+  return models.filter((m) => !used.has(llmOf(m)));
 }

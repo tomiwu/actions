@@ -110,10 +110,10 @@ export CLAUDE_MODEL="${CLAUDE_MODEL:-claude-opus-5-6}"
 export REVIEW_MODEL="${REVIEW_MODEL:-claude-opus-5-5}"
 # Owner rule 2027-01-01: on a Claude limit, the Cursor CLI uses Opus 5.6, then GPT-6.3 Astra.
 export CURSOR_MODELS="${CURSOR_MODELS:-claude-opus-5-6-high,gpt-6.3-astra-high}"
-export CURSOR_REVIEW_MODEL="${CURSOR_REVIEW_MODEL:-gpt-6-luna-medium}"
+export CURSOR_REVIEW_MODEL="${CURSOR_REVIEW_MODEL:-gpt-6.3-astra-high}"
 # Owner rule 2027-01-01: Claude writes the code. The Cursor CLI checks the style and reviews it.
 export REVIEW_AGENT="${REVIEW_AGENT:-cursor}"
-export REVIEW_CURSOR_MODELS="${REVIEW_CURSOR_MODELS:-grok-5-high,grok-4.7-high,gpt-6-luna-medium}"
+export REVIEW_CURSOR_MODELS="${REVIEW_CURSOR_MODELS:-gpt-6.3-astra-high,gpt-6.1-sol-high,gemini-4-neon-high}"
 case "$REVIEW_AGENT" in
   cursor)
     [ -n "${CURSOR_API_KEY:-}" ] || { echo "REVIEW_AGENT=cursor needs CURSOR_API_KEY in .sandcastle/.env. Add the key and start the loop again." >&2; exit 1; }

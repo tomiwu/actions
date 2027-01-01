@@ -32,10 +32,10 @@
 //     until the reset: gemini-4-hydrogen-medium, gpt-6-luna-medium, claude-haiku-5-5-medium, then the
 //     stronger set gemini-4-neon-medium, gpt-6.1-sol-medium, claude-sonnet-5-5-high,
 //     claude-opus-5-5-medium. CURSOR_MODELS (comma list) overrides the chain. The reviewer uses a
-//     different allowed model (CURSOR_REVIEW_MODEL, default gpt-6-luna-medium; Hydrogen when the
-//     author is Luna). Never Composer 2.5 or Grok 4.7, except for the Cursor reviewer below. No -fast model.
+//     different allowed model (CURSOR_REVIEW_MODEL, default gpt-6.3-astra-high; Hydrogen when the
+//     author is Luna). Never Composer 2.5 or Grok. No -fast model.
 //     Owner rule 2027-01-01: REVIEW_AGENT=cursor always uses REVIEW_CURSOR_MODELS for the reviewer.
-//     Only that reviewer can use grok-* models. REVIEW_AGENT=claude keeps the review behavior above. AGENT_PRIMARY=cursor (not the
+//     No reviewer can use grok-* models. REVIEW_AGENT=claude keeps the review behavior above. AGENT_PRIMARY=cursor (not the
 //     normal mode) makes the Cursor chain the only agent. The key must be a CURSOR_API_KEY line in
 //     .sandcastle/.env (gitignored). CURSOR_FALLBACK=0 turns the CLI off.
 //     The host checks run after each phase of the Cursor CLI.
@@ -49,10 +49,11 @@ import * as sandcastle from "@ai-hero/sandcastle";
 import { podman } from "@ai-hero/sandcastle/sandboxes/podman";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   agentBeforePhase,
+  independentReviewModels,
   availableCursorModels,
   cached,
   CLAUDE_LIMIT,
@@ -203,7 +204,7 @@ const REVIEW_CURSOR_MODELS = REVIEW_AGENT === "cursor" ? cached(loadReviewModels
 // AGENT_PRIMARY=cursor (owner rule, 2026-12-06): the Cursor CLI is the only agent.
 // Claude stays out (subscription limit). The reviewer uses CURSOR_REVIEW_MODEL.
 const CURSOR_ONLY = process.env.AGENT_PRIMARY === "cursor" && CURSOR_READY;
-const CURSOR_REVIEW_DEFAULT = process.env.CURSOR_REVIEW_MODEL ?? "gpt-6-luna-medium";
+const CURSOR_REVIEW_DEFAULT = process.env.CURSOR_REVIEW_MODEL ?? "gpt-6.3-astra-high";
 if (isDisallowedCursorModel(CURSOR_REVIEW_DEFAULT))
   throw new Error(`Cursor review model is not allowed: ${CURSOR_REVIEW_DEFAULT}`);
 // The reviewer is a different model than the author.
@@ -231,6 +232,8 @@ console.log(
     : agentChainMessage,
 );
 let agentIndex = 0;
+// Models that wrote the current change. The reviewer must be a different LLM.
+let authorModels = new Set<string>();
 // Wall-clock time (ms) when the Claude limit resets. Undefined: Claude has no known limit.
 let claudeResetAtMs: number | undefined;
 let pauses = 0;
@@ -361,9 +364,12 @@ async function runCursorReview(
   runOptions: RunOptions,
   baseSha: string,
 ) {
+  const reviewModels = independentReviewModels(REVIEW_CURSOR_MODELS, [...authorModels]);
+  if (!reviewModels.length)
+    throw new Error("No review model is different from the author model.");
   for (;;) {
     const result = await runReviewModels<Awaited<ReturnType<sandcastle.Sandbox["run"]>>>(
-      REVIEW_CURSOR_MODELS,
+      reviewModels,
       async (model) => {
         const agentName = "Cursor CLI (" + model + ")";
         const startedAt = new Date().toISOString();
@@ -504,7 +510,10 @@ async function runPhase(
           : sandcastle.claudeCode(model, { effort, env }),
       });
       const runLog = logTailSince(name, logStart);
-      if (result.commits.length || !STALL.test(runLog)) return result;
+      if (result.commits.length || !STALL.test(runLog)) {
+        if (name !== "reviewer") authorModels.add(model);
+        return result;
+      }
       failure = `stall text in the agent log: ${runLog.slice(-300)}`;
     } catch (error) {
       // A broken container runtime is not a Claude limit. Do not pause and retry in the same
@@ -1025,11 +1034,18 @@ function finishGreenPr(
   return "waiting";
 }
 
-// Branch protection starts after the CI issue (#1) is merged.
+// Branch protection starts after the CI issue (#2) is merged.
 let protectionDone = false;
 function ensureProtection(): void {
   if (protectionDone) return;
-  if (issueIsOpen(1)) return;
+  if (!existsSync("scripts/protect-main.sh")) {
+    console.log("Skip branch protection: scripts/protect-main.sh does not exist yet.");
+    return;
+  }
+  if (issueIsOpen(2)) {
+    console.log("Skip branch protection: the CI issue #2 is still open.");
+    return;
+  }
   sh("bash", ["scripts/protect-main.sh"]);
   protectionDone = true;
 }
@@ -1407,6 +1423,7 @@ async function mainLoop(): Promise<void> {
       hooks,
     });
     try {
+      authorModels = new Set<string>();
       const implement = await runPhase(sandbox, {
         name: "implementer",
         maxIterations: 1,

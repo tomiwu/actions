@@ -7,7 +7,6 @@ const METHODS = ["squash", "merge", "rebase"];
 interface PullRequest {
   number: number;
   user: { login: string };
-  // The repository is null when the fork does not exist now.
   head: { ref: string; sha: string; repo: { full_name: string } | null };
   base: { ref: string };
   auto_merge: { enabled_by: { login: string } } | null;
@@ -39,35 +38,36 @@ export function decide({ repository, pull_request: pr }: PullRequestEvent, optio
   if (pr.head.repo?.full_name !== repository.full_name) {
     return { action: "reject", reason: `the branch ${branch} is not in ${repository.full_name}` };
   }
-  // An extra prefix must not let a major update of Dependabot merge.
-  if (pr.user.login === DEPENDABOT && /^dependabot[/_-]/.test(branch)) return decideUpdate(options.updateType);
-  return decideBranch(branch, options.extraBranchPrefixes);
+  const fromDependabot = pr.user.login === DEPENDABOT;
+  if (!acceptedBranch(branch, fromDependabot, options.extraBranchPrefixes)) {
+    return { action: "reject", reason: `the branch ${branch} is not a dependency update` };
+  }
+  if (fromDependabot) return decideUpdate(options.updateType);
+  return { action: "merge", reason: `the branch ${branch} has an accepted prefix` };
 }
 
-function decideBranch(branch: string, extraPrefixes: string): Decision {
+function acceptedBranch(branch: string, fromDependabot: boolean, extraPrefixes: string): boolean {
+  if (fromDependabot && /^dependabot[/_-]/.test(branch)) return true;
   const prefixes = extraPrefixes.match(/\S+/g) ?? [];
-  if (prefixes.some((prefix) => branch.startsWith(prefix))) {
-    return { action: "merge", reason: `the branch ${branch} has an accepted prefix` };
-  }
-  return { action: "reject", reason: `the branch ${branch} is not a dependency update` };
+  return prefixes.some((prefix) => branch.startsWith(prefix));
 }
 
 function decideUpdate(updateType: string): Decision {
-  const level = updateType.replace("version-update:semver-", "");
-  if (level === "major") return { action: "label", reason: "major update" };
-  if (level === "minor" || level === "patch") return { action: "merge", reason: `${level} update` };
+  if (updateType === "version-update:semver-major") return { action: "label", reason: "major update" };
+  if (updateType === "version-update:semver-minor") return { action: "merge", reason: "minor update" };
+  if (updateType === "version-update:semver-patch") return { action: "merge", reason: "patch update" };
   return { action: "reject", reason: "the update type is unknown" };
 }
 
-export function autoMerge(event: Event, options: Options, gh: Gh): string {
+export function autoMerge({ repository, pull_request }: Event, options: Options, gh: Gh): string {
   if (!METHODS.includes(options.mergeMethod)) {
     throw new Error(`merge-method is ${options.mergeMethod}. It must be one of: ${METHODS.join(", ")}.`);
   }
-  if (!event.pull_request) throw new Error("The workflow needs a pull_request event.");
-  const pullRequest = event as PullRequestEvent;
-  const { action, reason } = decide(pullRequest, options);
-  if (action === "merge") enableMerge(pullRequest, options.mergeMethod, gh);
-  if (action === "label") addLabel(pullRequest, options.majorLabel, gh);
+  if (!pull_request) throw new Error("The workflow needs a pull_request event.");
+  const event = { repository, pull_request };
+  const { action, reason } = decide(event, options);
+  if (action === "merge") enableMerge(event, options.mergeMethod, gh);
+  if (action === "label") addLabel(event, options.majorLabel, gh);
   return `${action}: ${reason}`;
 }
 
@@ -80,12 +80,18 @@ function enableMerge({ repository, pull_request: pr }: PullRequestEvent, method:
   gh("pr", "merge", `${pr.number}`, "--repo", repo, "--auto", `--${method}`, "--match-head-commit", pr.head.sha);
 }
 
+interface Rule {
+  type: string;
+  parameters?: { required_status_checks?: { context: string }[] };
+}
+
 function hasRequiredChecks(repo: string, branch: string, gh: Gh): boolean {
   const ref = encodeURIComponent(branch);
   const { protection } = JSON.parse(gh("api", `repos/${repo}/branches/${ref}`));
-  if (protection?.required_status_checks?.contexts.length) return true;
-  const rules: { type: string }[] = JSON.parse(gh("api", `repos/${repo}/rules/branches/${ref}`));
-  return rules.some((rule) => rule.type === "required_status_checks");
+  const checks = protection?.required_status_checks;
+  if (protection?.enabled && checks?.enforcement_level !== "off" && checks?.contexts?.length) return true;
+  const pages: Rule[][] = JSON.parse(gh("api", `repos/${repo}/rules/branches/${ref}`, "--paginate", "--slurp"));
+  return pages.flat().some((rule) => rule.type === "required_status_checks" && rule.parameters?.required_status_checks?.length);
 }
 
 function addLabel({ repository, pull_request: pr }: PullRequestEvent, label: string, gh: Gh) {

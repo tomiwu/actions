@@ -15,7 +15,9 @@ runs:
   steps:
     - name: Read the update type
       id: metadata
-      if: github.event.pull_request.user.login == 'dependabot[bot]'
+      if: >-
+        github.event.pull_request.user.login == 'dependabot[bot]' &&
+        github.event.pull_request.head.repo.full_name == github.repository
       uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:

@@ -6,12 +6,9 @@ on:
 permissions: {}
 
 jobs:
-  # This test must not merge. Thus it does not run for Dependabot, and no branch has the prefix.
   reject:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     uses: ./.github/workflows/dependabot-auto-merge.yml
     permissions:
       contents: write
       pull-requests: write
-    with:
-      extra-branch-prefixes: selftest-no-branch/

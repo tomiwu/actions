@@ -125,6 +125,7 @@ esac
 [ -x .sandcastle/node_modules/.bin/tsx ] || (cd .sandcastle && npm ci --no-audit --no-fund)
 
 # git reads the PAT from the environment. The token is never written to disk by this helper.
+# shellcheck disable=SC2016
 git config --local credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
 
 LOG="$STATE/${NAME}-loop.log"

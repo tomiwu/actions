@@ -7,7 +7,7 @@ sleep 300 & SP=$!; trap 'kill $SP 2>/dev/null; rm -rf "$T"' EXIT
 now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 expect() {
   out=$(STATE_DIR="$T" bash "$HERE/loop-health.sh"); code=$?
-  if [ "$code" = "$2" ] && echo "$out" | grep -q "\"state\": \"$3\""; then echo "ok   $1"; else echo "FAIL $1: exit=$code $out"; FAILED=1; fi
+  if [ "$code" = "$2" ] && grep -q "\"state\": \"$3\"" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1: exit=$code $out"; FAILED=1; fi
 }
 FAILED=0
 echo $SP > "$T/$NAME-loop.pid"; : > "$T/$NAME-loop.log"

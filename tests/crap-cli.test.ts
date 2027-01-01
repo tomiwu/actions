@@ -1,0 +1,84 @@
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { runCrap } from "../src/crap/cli.ts";
+import { makeRepo, repoRoot, runScript } from "./helpers.ts";
+
+const fixture = (name: string) => join(repoRoot, "fixtures", "crap", name);
+
+test("the check fails for a sample unit with score 6", () => {
+  const result = runScript("check-crap.sh", [fixture("fail")]);
+  expect(result.output).toMatch(/FAIL +6\.00 .*atLimit/);
+  expect(result.output).toMatch(/ok +1\.00 .*covered/);
+  expect(result.status).toBe(1);
+});
+
+test("the check passes for a sample unit below 6", () => {
+  const result = runScript("check-crap.sh", [fixture("pass")]);
+  expect(result.output).toMatch(/ok +2\.00 .*belowLimit/);
+  expect(result.status).toBe(0);
+});
+
+test("a caller can set a stricter threshold", () => {
+  const result = runScript("check-crap.sh", [fixture("pass")], { CRAP_THRESHOLD: "2" });
+  expect(result.output).toMatch(/FAIL +2\.00 .*belowLimit/);
+  expect(result.status).toBe(1);
+});
+
+test("an empty report fails when TypeScript files exist", () => {
+  const result = runScript("check-crap.sh", [fixture("no-units")]);
+  expect(result.output).toContain("the report is empty");
+  expect(result.status).toBe(1);
+});
+
+test("the check passes and prints the fact when there are no TypeScript files", () => {
+  const result = runScript("check-crap.sh", [fixture("no-typescript")]);
+  expect(result.output).toContain("no TypeScript files");
+  expect(result.status).toBe(0);
+});
+
+const source = "export function f() { return 1; }\n";
+
+test("only source files are in the file list", () => {
+  const root = makeRepo({
+    "src/a.ts": source, "src/b.mts": source, "src/a.test.ts": source, "src/a.d.ts": "", "src/node_modules/x.ts": source, "other/c.ts": source,
+  });
+  expect(runCrap(["--root", root, "--list-files"])).toEqual({ code: 0, text: "src/a.ts\nsrc/b.mts" });
+  expect(runCrap(["--root", root, "--source", "other", "--list-files"])).toEqual({ code: 0, text: "other/c.ts" });
+});
+
+test.each(["six", "0", "-1", ""])("threshold %j is an error", (threshold) => {
+  const root = makeRepo({ "src/a.ts": source });
+  expect(runCrap(["--root", root, `--threshold=${threshold}`])).toMatchObject({ code: 2, text: expect.stringContaining("threshold") });
+});
+
+test("a missing coverage report is an error", () => {
+  const root = makeRepo({ "src/a.ts": source });
+  expect(runCrap(["--root", root])).toMatchObject({ code: 2, text: expect.stringContaining("coverage-final.json") });
+});
+
+test("a file with units and without coverage data is an error", () => {
+  const root = makeRepo({ "src/a.ts": source, "coverage/coverage-final.json": "{}" });
+  expect(runCrap(["--root", root])).toMatchObject({ code: 2, text: expect.stringContaining("no coverage data for src/a.ts") });
+});
+
+// Makes a project with one branch unit (complexity 2) and a coverage report with the given statement count.
+function project(count: number): string {
+  const root = realpathSync(makeRepo({ "src/a.ts": "export const f = (a: number) => {\n  return a ? 1 : 2;\n};\n" }));
+  const statement = { start: { line: 2, column: 2 }, end: { line: 2, column: 19 } };
+  const report = { [join(root, "src/a.ts")]: { statementMap: { 0: statement }, s: { 0: count } } };
+  mkdirSync(join(root, "coverage"));
+  writeFileSync(join(root, "coverage/coverage-final.json"), JSON.stringify(report));
+  return root;
+}
+
+test("the exit code follows the score of the units", () => {
+  expect(runCrap(["--root", project(0)])).toMatchObject({ code: 1, text: expect.stringMatching(/FAIL +6\.00 .* f\n/) });
+  expect(runCrap(["--root", project(1)])).toMatchObject({ code: 0, text: expect.stringMatching(/ok +2\.00 .* f\n/) });
+});
+
+test("files without a unit give an empty report, and no files give a pass", () => {
+  const root = makeRepo({ "src/a.ts": "export const a = 1;\n", "coverage/coverage-final.json": "{}" });
+  expect(runCrap(["--root", root])).toMatchObject({ code: 1, text: expect.stringContaining("the report is empty") });
+  expect(runCrap(["--root", root, "--source", "other"])).toMatchObject({ code: 0, text: expect.stringContaining("no TypeScript files") });
+});

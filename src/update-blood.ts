@@ -75,9 +75,9 @@ function makePlan(options: Options, gh: Gh): Plan | undefined {
 }
 
 function names({ branchPrefix }: Options, current: Pins, { blood, bloodwork }: Pins) {
-  const commit = bloodwork?.slice(0, 7);
+  const commit = bloodwork === current.bloodwork ? undefined : bloodwork?.slice(0, 7);
   return {
-    branch: `${branchPrefix}${blood}${bloodwork === current.bloodwork ? "" : `-bloodwork-${commit}`}`,
+    branch: `${branchPrefix}${blood}${commit ? `-bloodwork-${commit}` : ""}`,
     title: `Update pins: Blood ${blood}${commit ? `, bloodwork ${commit}` : ""}`,
   };
 }

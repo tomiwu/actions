@@ -95,6 +95,11 @@ test("the checksum of a different tool does not change", () => {
   expect(pushed("deps/blood-0.0.31", "Containerfile")).toMatch(new RegExp(`BLOOD_SHA256_ARM64=${sha("d")}\n${line}$`));
 });
 
+test("the title does not name bloodwork when its commit does not change", () => {
+  const { start } = prepare(all, { bloodwork: commit("1") }, { dryRun: true });
+  expect(start()).toBe("dry run: Update pins: Blood 0.0.31");
+});
+
 test("only bloodwork changes when Blood is up to date", () => {
   const { pushed, start } = prepare(all, { latest: "0.0.30" });
   start();

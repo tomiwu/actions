@@ -134,10 +134,19 @@ test("the script of the action adds and restores the manifest", () => {
   expect(text("package.blood")).toBeUndefined();
 });
 
-test("a manifest with a pin does not change", () => {
-  const manifest = 'Package {\n    toolchain: "0.0.30"\n}\n';
+test("a manifest with the installed version does not change", () => {
+  const manifest = 'Package {\n    toolchain: "0.0.31"\n}\n';
   const { text, options } = project({ "package.blood": manifest });
   expect(addPin(options, "app")).toBeUndefined();
+  expect(text("package.blood")).toBe(manifest);
+});
+
+test("a manifest with a different version gets the installed version during the check", () => {
+  const manifest = 'Package {\n    toolchain: "0.0.30"\n}\n';
+  const { text, options } = project({ "package.blood": manifest });
+  expect(addPin(options, "app")).toBe("package.blood");
+  expect(text("package.blood")).toBe('Package {\n    toolchain: "0.0.31"\n}\n');
+  restoreManifest(options, "package.blood");
   expect(text("package.blood")).toBe(manifest);
 });
 

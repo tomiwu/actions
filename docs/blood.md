@@ -81,8 +81,9 @@ It does not build the command-line tool from source, because crap4blood has a ro
 
 The crap4blood Action reads the Blood version only from a manifest in the root of the repository.
 It stops when the project is in a subdirectory or when the manifest has no field `toolchain`.
-Thus our action adds the installed version to the manifest in the root before the check and restores the original file after it.
-If there is a field `toolchain` in the root, the action does not change the file.
+Thus our action sets the installed version in the manifest in the root before the check and restores the original file after it.
+Then crap4blood uses the same Blood version as the other jobs, also when you set `blood-version`.
+If the field `toolchain` in the root has the installed version, the action does not change the file.
 
 The pinned crap4blood Action also selects the bloodwork commit.
 

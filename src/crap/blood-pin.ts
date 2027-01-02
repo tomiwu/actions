@@ -9,19 +9,26 @@ interface Options {
   temp: string;
 }
 
-/** Adds the installed Blood version to the manifest in the root. Returns its name, or nothing if there is a pin. */
+const TOOLCHAIN = /^([^/\n]*\btoolchain\s*:\s*")[^"]*"/m;
+
+/** Sets the installed Blood version in the manifest in the root. Returns its name, or nothing if it has this version. */
 export function addPin({ root, temp }: Options, project: string): string | undefined {
   // The Action reads workspace.blood first.
   const name = existsSync(join(root, "workspace.blood")) ? "workspace.blood" : "package.blood";
   const manifest = join(root, name);
   const exists = existsSync(manifest);
   const original = exists ? readFileSync(manifest, "utf8") : "Package {}\n";
-  if (/^[^/\n]*\btoolchain\s*:/m.test(original)) return undefined;
-  const version = installedVersion(join(root, project));
+  const pinned = withToolchain(original, installedVersion(join(root, project)));
+  if (pinned === original) return undefined;
   rmSync(join(temp, name), { force: true });
   if (exists) copyFileSync(manifest, join(temp, name));
-  writeFileSync(manifest, original.replace(/^\w+\s*\{/m, `$& toolchain: "${version}"\n`));
+  writeFileSync(manifest, pinned);
   return name;
+}
+
+function withToolchain(text: string, version: string): string {
+  if (TOOLCHAIN.test(text)) return text.replace(TOOLCHAIN, `$1${version}"`);
+  return text.replace(/^\w+\s*\{/m, `$& toolchain: "${version}"\n`);
 }
 
 export function restoreManifest({ root, temp }: Options, name: string) {

@@ -2,14 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
-import { anchors, codeBlocks, makeRepo, repoRoot, run, runScript } from "./helpers.ts";
+import { anchors, codeBlock, codeBlocks, makeRepo, repoRoot, run, runScript } from "./helpers.ts";
 
 const path = "docs/migration/image-token-saver.md";
 const read = (file: string) => readFileSync(join(repoRoot, file), "utf8");
 const issue = read(path);
-const caller = codeBlocks(issue, "yaml").find((code) => code.includes("uses:"))!;
+const caller = codeBlock(issue, "yaml", "uses:");
 const { ci, gate } = parse(caller).jobs;
 const oldJobs = ["format", "lint", "typecheck", "test", "crap"];
+const section = (title: string) => issue.split(`\n## ${title}\n`)[1]!.split("\n## ")[0]!;
 
 test("the issue text has all sections", () => {
   expect(anchors(issue)).toEqual([
@@ -87,7 +88,7 @@ test("gate is the gate job of docs/gate-job.md", () => {
 });
 
 test("the Dependabot configuration updates the actions", () => {
-  const config = codeBlocks(issue, "yaml").find((code) => code.includes("package-ecosystem"))!;
+  const config = codeBlock(issue, "yaml", "package-ecosystem");
   expect(parse(config)).toMatchObject({
     version: 2,
     updates: [{ "package-ecosystem": "github-actions", directory: "/", schedule: { interval: "weekly" } }],
@@ -106,6 +107,28 @@ test("the commands add gate first, then remove the old checks, and restore them 
     ["POST", ...oldJobs],
     ["DELETE", "gate"],
   ]);
+});
+
+test("the acceptance criteria check the old jobs, gate, the protection and force-push", () => {
+  const criteria = section("Acceptance criteria");
+  for (const item of [
+    "All old checks also run as `ci / <old name>` with the same commands",
+    "`gate` is green.",
+    "The branch protection requires only `gate`.",
+    "Force-push stays off.",
+  ]) expect(criteria).toContain(`- [ ] ${item}`);
+});
+
+test("each step number in the text points to the step that it names", () => {
+  const steps = Array.from(section("Branch protection").matchAll(/^(\d+)\. (.+)$/gm), ([, number, text]) => ({ number, text: text! }));
+  const step = (start: string) => steps.find(({ text }) => text.startsWith(start))!.number;
+  const labelled = new Map(Array.from(issue.matchAll(/^Step (\d+):\n+```bash\n([\s\S]*?)```/gm), ([, n, code]) => [n, code!]));
+  const [record, add, remove] = ["Record the protection", "Add `gate`", "Remove the five old names"].map(step);
+
+  expect(labelled.get(add!)).toMatch(/--method POST .*contexts\[\]=gate'$/m);
+  expect(labelled.get(remove!)).toContain("--method DELETE");
+  expect(Array.from(issue.matchAll(/\(step (\d+)\)/g), ([, n]) => n)).toEqual([add]);
+  expect(Array.from(issue.matchAll(/command of step (\d+)/g), ([, n]) => n)).toEqual([record, record]);
 });
 
 test("the shell blocks pass shellcheck", () => {

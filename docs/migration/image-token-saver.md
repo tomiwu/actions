@@ -206,7 +206,7 @@ After the merge:
 If only a new release of `tomiwu/actions` has the error, change `@v1` to the last good tag, for example `@v1.0.0`.
 Do not roll back the migration.
 
-If the migration pull request is not merged, remove `gate` from the required checks if you added it (step 4). Then close
+If the migration pull request is not merged, remove `gate` from the required checks if you added it (step 3). Then close
 the pull request.
 
 If the migration pull request is merged:

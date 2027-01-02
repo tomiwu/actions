@@ -2,13 +2,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
-import { anchors, codeBlocks, makeRepo, repoRoot, runScript } from "./helpers.ts";
+import { anchors, codeBlock, makeRepo, repoRoot, runScript } from "./helpers.ts";
 
 const path = "docs/migration/README.md";
 const read = (file: string) => readFileSync(join(repoRoot, file), "utf8");
 const guide = read(path);
 
-const block = (language: string, text: string) => codeBlocks(guide, language).find((code) => code.includes(text))!;
+const block = (language: string, text: string) => codeBlock(guide, language, text);
 
 const { ci } = parse(block("yaml", "uses:")).jobs;
 const local = block("bash", "git clone");

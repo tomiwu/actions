@@ -23,6 +23,12 @@ function prefixIndex(text: string, file: string, value: Scalar): number {
   return start + offset;
 }
 
+/** Gives each path of a workflow or an action of this repository that the text names and that does not exist. */
+export function missingTargets(text: string): string[] {
+  const names = text.matchAll(/(?<!github\.com\/)(?:tomiwu\/actions\/|(?=\.github\/workflows\/\w))([\w./-]*\w)/g);
+  return [...new Set(Array.from(names, ([, path]) => path!))].filter((path) => !hasTarget(path));
+}
+
 function hasTarget(path: string): boolean {
   if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return existsSync(path);
   return existsSync(`${path}/action.yml`) || existsSync(`${path}/action.yaml`);

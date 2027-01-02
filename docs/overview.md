@@ -41,4 +41,4 @@ Each language issue defines the exact input list.
 
 ## Versions
 
-Callers pin `@v1`. The release process is in the release issue.
+Callers pin `@v1`. See [release.md](release.md#release-tomiwuactions) for the release process.

@@ -1,0 +1,49 @@
+name: Self-test Python
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/python-ci.yml
+    with:
+      working-directory: fixtures/python
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/python-ci.yml
+    with:
+      working-directory: fixtures/python
+      python-version: "3.14"
+      package-manager: pip
+      run-format: false
+      lint-command: ruff check --extend-select B,UP src tests
+      test-command: python -m pytest --verbose
+      coverage-command: coverage run -m pytest
+      extra-setup-command: echo ready > setup-note.log
+      extra-command: grep ready setup-note.log
+      crap-threshold: 4
+      crap-sources: src
+      coverage-file: custom.coverage
+      timeout-minutes: 10
+
+  # The sample project has units with the scores 4 and 6. This job also shows that the local gate works without the CRAP action.
+  threshold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./python/setup
+        with:
+          package-manager: pip
+          working-directory: fixtures/crap/python
+      - name: Compare the exit code for each threshold
+        run: bash scripts/selftest-crap-python.sh fixtures/crap/python

@@ -118,3 +118,26 @@ test("Lizard is a Python package, and the command on PATH cannot replace it", ()
   expect(readFileSync(ensureTool("lizard"), "utf8")).toBe("data");
 });
 
+test("Radon is a Python package", () => {
+  const { path, url } = dataTool("radon", { "bin/radon": "#!/bin/sh\necho 6.0.1\n" });
+  expect(url).toBe("https://files.pythonhosted.org/packages/py2.py3/r/radon/radon-6.0.1-py2.py3-none-any.whl");
+  expect(readFileSync(path, "utf8")).toBe("data");
+});
+
+test("uv on PATH can replace the pinned version, and the release contains uvx also", () => {
+  const script = (version: string) => `#!/bin/sh\necho "uv ${version} (sample 2026-12-01)"\n`;
+  const members = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin"].map((name) => `uv-${name}`);
+  const files = members.flatMap((member) => [[`${member}/uv`, script("0.13.0")], [`${member}/uvx`, script("0.13.0")]]);
+  const root = makeRepo({ "bin/uv": script("0.14.0"), "bin/curl": FAKE_CURL, ...Object.fromEntries(files) });
+  const archive = join(root, "uv.tar.gz");
+  execFileSync("tar", ["-czf", archive, "-C", root, ...members]);
+  const env = { PATH: `${root}/bin:${process.env.PATH}`, ARCHIVE: archive, URL_FILE: join(root, "url"), TOOLS_DIR: join(root, "tools") };
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  expect(ensureTool("uv")).toBe(join(root, "bin/uv"));
+  vi.stubEnv("UV_VERSION", "0.13.0");
+  vi.stubEnv("UV_SHA256", createHash("sha256").update(readFileSync(archive)).digest("hex"));
+  const path = ensureTool("uv");
+  expect(path).toMatch(/\/uv$/);
+  expect(execFileSync(`${path}x`, { encoding: "utf8" })).toContain("uv 0.13.0");
+  expect(readFileSync(join(root, "url"), "utf8")).toMatch(/^https:\/\/github\.com\/astral-sh\/uv\/releases\/download\/0\.13\.0\/uv-[\w-]+\.tar\.gz$/m);
+});

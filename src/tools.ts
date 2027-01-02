@@ -188,12 +188,32 @@ const tools: Record<string, Tool> = {
     noVersion: true,
     assets: { any: ["", "25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6"] },
   },
+  // The directory contains uv and uvx.
+  uv: {
+    version: "0.14.0",
+    url: (version, asset) => `https://github.com/astral-sh/uv/releases/download/${version}/uv-${asset}.tar.gz`,
+    member: (_, asset) => `uv-${asset}`,
+    command: "uv",
+    assets: {
+      "linux-x64": ["x86_64-unknown-linux-gnu", "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"],
+      "linux-arm64": ["aarch64-unknown-linux-gnu", "8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"],
+      "darwin-x64": ["x86_64-apple-darwin", "07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45"],
+      "darwin-arm64": ["aarch64-apple-darwin", "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"],
+    },
+  },
+  // The CRAP script imports only the part of Radon that needs no other packages.
+  radon: {
+    version: "6.0.1",
+    url: wheel("radon", "py2.py3"),
+    noVersion: true,
+    assets: { any: ["", "632cc032364a6f8bb1010a2f6a12d0f14bc7e5ede76585ef29dc0cecf4cd8859"] },
+  },
 };
 
 function hasVersion(path: string, { tool, version }: { tool: Tool; version: string }): boolean {
   if (tool.noVersion) return false;
   const result = spawnSync(path, tool.versionArgs ?? ["--version"], { encoding: "utf8" });
-  return result.status === 0 && /^(?:version: |(?:zizmor|cargo-llvm-cov|cargo-crap|crap4blood|ktlint version) |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
+  return result.status === 0 && /^(?:version: |(?:uv|zizmor|cargo-llvm-cov|cargo-crap|crap4blood|ktlint version) |Scala CLI version: )?(\d+\.\d+\.\d+)(?: \(.*\))?$/m.exec(result.stdout)?.[1] === version;
 }
 
 function settings(name: string) {

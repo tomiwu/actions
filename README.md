@@ -9,7 +9,7 @@ This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
 ## Status
 
 The repository is in setup. The workflows and actions come from the issues of this repository.
-Available: [TypeScript](docs/typescript.md), [Scala](docs/scala.md), [Rust](docs/rust.md), [Blood](docs/blood.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
+Available: [TypeScript](docs/typescript.md), [Scala](docs/scala.md), [Rust](docs/rust.md), [Blood](docs/blood.md), [Kotlin](docs/kotlin.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
 and the [Sandcastle stale-work check](docs/stale-work.md).
 The first release is `v1.0.0`. Until that release, do not call this repository from a project.
 
@@ -102,7 +102,8 @@ The CI jobs and the precommit script run the same scripts:
 | `test` | `scripts/check-test.sh` | |
 | `crap` | `scripts/check-crap.sh [directory]` | `CRAP_THRESHOLD` (default `6`), `CRAP_SOURCES` (default `src scripts`) |
 
-`scripts/ensure-tool.sh` supplies the pinned version of actionlint, zizmor, shellcheck, Scala CLI, sbt, crap4s and crap4blood.
+`scripts/ensure-tool.sh` supplies the pinned version of actionlint, zizmor, shellcheck, Scala CLI, sbt, crap4s, crap4blood,
+cargo-llvm-cov, cargo-crap, ktlint, detekt and Lizard.
 If `PATH` has a different version, the script downloads the pinned release into `.tools/` and checks its SHA-256.
 Set `TOOLS_DIR` to change the cache directory.
 For a different release, set both the version and the archive checksum, for example `SHELLCHECK_VERSION` and `SHELLCHECK_SHA256`.

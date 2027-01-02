@@ -1,0 +1,30 @@
+name: Kotlin setup
+description: Installs the JDK and prepares Gradle for a Kotlin project.
+inputs:
+  java-version:
+    description: Java version (Temurin).
+    default: "25"
+  gradle-version:
+    description: Gradle version that the command gradle uses. Empty = the project uses its Gradle wrapper.
+    default: ""
+  gradle-cache-provider:
+    description: Cache provider of gradle/actions/setup-gradle, one of basic, enhanced and external.
+    default: basic
+  node-version:
+    description: Node.js version that runs the scripts of this repository. It must be 24 or later.
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        gradle-version: ${{ inputs.gradle-version }}
+        cache-provider: ${{ inputs.gradle-cache-provider }}

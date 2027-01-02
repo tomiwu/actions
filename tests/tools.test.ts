@@ -54,6 +54,7 @@ test.each([
   ["cargo-crap", "CARGO_CRAP", "0.12.0", "cargo-crap", tarGz],
   ["crap4blood", "CRAP4BLOOD", "0.2.0", "crap4blood", tarGz],
   ["sbt", "SBT", "1.12.0", "sbt/bin/sbt", tarGz],
+  ["ktlint", "KTLINT", "1.8.0", "ktlint", (file: string) => readFileSync(file)],
 ])("the tool %s comes from a verified release file", (name, prefix, version, member, pack) => {
   const root = makeRepo({
     [member]: `#!/bin/sh\ncase "$*" in *--version) echo "${version.replace("v", "")}" ;; *) echo sample ;; esac\n`,
@@ -75,7 +76,37 @@ test.each([
     writeFileSync(path, "#!/bin/sh\necho broken\n");
     expect(execFileSync(ensureTool(name), { encoding: "utf8" })).toBe("sample\n");
   }
-  expect(readFileSync(join(root, "url"), "utf8")).toContain(`/releases/download/v${version.replace("v", "")}/${name}`);
+  const tag = name === "ktlint" ? version : `v${version.replace("v", "")}`;
+  expect(readFileSync(join(root, "url"), "utf8")).toContain(`/releases/download/${tag}/${name}`);
   unlinkSync(archive);
   expect(ensureTool(name)).toBe(path);
+});
+
+const CURL = '#!/bin/sh\nfor url; do :; done\necho "$url" > "$URL_FILE"\nwhile [ "$1" != "-o" ]; do shift; done\nprintf data > "$2"\n';
+
+function dataTool(name: string, files: Record<string, string>) {
+  const root = makeRepo({ "bin/curl": CURL, ...files });
+  vi.stubEnv("URL_FILE", join(root, "url"));
+  vi.stubEnv("PATH", `${root}/bin:${process.env.PATH}`);
+  vi.stubEnv("TOOLS_DIR", join(root, "tools"));
+  vi.stubEnv(`${name.toUpperCase()}_SHA256`, createHash("sha256").update("data").digest("hex"));
+  return { path: ensureTool(name), url: readFileSync(join(root, "url"), "utf8").trim() };
+}
+
+test("detekt is a JAR file that starts as a command", () => {
+  const java = '#!/bin/sh\n[ "$3" = --version ] && echo 1.23.8 && exit\necho "$1 $(tail -n 1 "$2") $3"\n';
+  const { path, url } = dataTool("detekt", { "bin/java": java });
+  expect(url).toMatch(/\/v1\.23\.8\/detekt-cli-1\.23\.8-all\.jar$/);
+  expect(execFileSync(path, ["--parallel"], { encoding: "utf8" })).toBe("-jar data --parallel\n");
+  unlinkSync(process.env.URL_FILE!);
+  expect(ensureTool("detekt")).toBe(path);
+});
+
+test("Lizard is a Python package, and the command on PATH cannot replace it", () => {
+  vi.stubEnv("LIZARD_SHA256", undefined);
+  const { path, url } = dataTool("lizard", { "bin/lizard": "#!/bin/sh\necho 1.26.3\n" });
+  expect(url).toBe("https://files.pythonhosted.org/packages/py2.py3/l/lizard/lizard-1.26.3-py2.py3-none-any.whl");
+  expect(readFileSync(path, "utf8")).toBe("data");
+  writeFileSync(path, "broken");
+  expect(readFileSync(ensureTool("lizard"), "utf8")).toBe("data");
 });

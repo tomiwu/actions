@@ -4,19 +4,37 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import { dirname, join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 
-interface Tool {
-  version: string;
+interface GitHubRelease {
   repo: string;
   /** Name of the release file. A file that is not a .tar.gz, .tgz or .gz file is the tool itself. */
   file: (version: string, asset: string) => string;
+}
+
+interface Download {
+  /** Address of the release file, if it is not in a GitHub release with the tag v<version>. */
+  url: (version: string) => string;
+}
+
+type Tool = (GitHubRelease | Download) & {
+  version: string;
   /** Path in a tar archive, if it is not the name of the tool. */
   member?: (version: string) => string;
   /** Path of the command, if the member is a directory. */
   command?: string;
   /** Arguments that show the version, if they are not `--version`. */
   versionArgs?: string[];
+  /** The release file cannot show its version. Thus only its checksum identifies it. */
+  noVersion?: true;
+  /** Shell script before the contents of the release file. It makes a JAR file a command. */
+  launcher?: string;
   /** Asset name and SHA-256 for each platform. The key `any` is for each platform. */
   assets: Record<string, [string, string]>;
+};
+
+/** Address of a pure Python package. Python can import it without an installation. */
+function wheel(name: string, tag: string) {
+  const directory = `https://files.pythonhosted.org/packages/${tag}/${name[0]}/${name}`;
+  return (version: string) => `${directory}/${name}-${version}-${tag}-none-any.whl`;
 }
 
 const tools: Record<string, Tool> = {
@@ -77,6 +95,7 @@ const tools: Record<string, Tool> = {
     version: "0.2.1",
     repo: "tomiwu/crap4s",
     file: () => "crap4s",
+    noVersion: true,
     assets: { any: ["", "fe76324a67769c41b1eefad17a6fb969559e7ee4280e41bc2cbfa3514756dd19"] },
   },
   crap4blood: {
@@ -111,11 +130,37 @@ const tools: Record<string, Tool> = {
       "darwin-arm64": ["aarch64-apple-darwin", "fc5e84b1724c21c3e119a3fa490387c4ac4b9f7cf15c6469c49d09415a3fada4"],
     },
   },
+  ktlint: {
+    version: "2.0.0",
+    url: (version) => `https://github.com/pinterest/ktlint/releases/download/${version}/ktlint`,
+    assets: { any: ["", "863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5"] },
+  },
+  detekt: {
+    version: "1.23.8",
+    repo: "detekt/detekt",
+    file: (version) => `detekt-cli-${version}-all.jar`,
+    launcher: '#!/bin/sh\nexec java -jar "$0" "$@"\n',
+    assets: { any: ["", "2ce2ff952e150baf28a29cda70a363b0340b3e81a55f43e51ec5edffc3d066c1"] },
+  },
+  lizard: {
+    version: "1.26.3",
+    url: wheel("lizard", "py2.py3"),
+    noVersion: true,
+    assets: { any: ["", "70aaf5ea26969ca4c293686977c34049fa08661331792c77f69c30276b14d1bb"] },
+  },
+  // Lizard imports this package.
+  pygments: {
+    version: "2.21.1",
+    url: wheel("pygments", "py3"),
+    noVersion: true,
+    assets: { any: ["", "25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6"] },
+  },
 };
 
 function hasVersion(path: string, { tool, version }: { tool: Tool; version: string }): boolean {
+  if (tool.noVersion) return false;
   const result = spawnSync(path, tool.versionArgs ?? ["--version"], { encoding: "utf8" });
-  return result.status === 0 && /^(?:version: |(?:zizmor|cargo-llvm-cov|cargo-crap|crap4blood) |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
+  return result.status === 0 && /^(?:version: |(?:zizmor|cargo-llvm-cov|cargo-crap|crap4blood|ktlint version) |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
 }
 
 function settings(name: string) {
@@ -140,8 +185,12 @@ function release(name: string, { tool, prefix, version, checksum }: ReturnType<t
   const [asset, pinned] = platformAsset(name, tool);
   const expected = checksum || (version === tool.version ? pinned : "");
   if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error(`set ${prefix}_SHA256 for ${version}`);
-  const url = `https://github.com/${tool.repo}/releases/download/v${version}/${tool.file(version, asset)}`;
-  return { url, expected, member: tool.member?.(version) ?? name };
+  return { url: releaseUrl(tool, version, asset), expected, member: tool.member?.(version) ?? name };
+}
+
+function releaseUrl(tool: Tool, version: string, asset: string): string {
+  if ("url" in tool) return tool.url(version);
+  return `https://github.com/${tool.repo}/releases/download/v${version}/${tool.file(version, asset)}`;
 }
 
 export function ensureTool(name: string): string {
@@ -150,23 +199,22 @@ export function ensureTool(name: string): string {
   if (!checksum && hasVersion(name, options)) return execFileSync("which", [name], { encoding: "utf8" }).trim();
   const { url, expected, member } = release(name, options);
   const target = resolve(options.dir, `${name}-${options.version}`, expected, name);
-  if (!cached(name, target, options, expected)) download(url, expected, member, target);
+  if (!cached(target, options, expected)) download(url, expected, member, target, tool.launcher);
   return join(target, tool.command ?? "");
 }
 
-function cached(name: string, target: string, options: ReturnType<typeof settings>, expected: string) {
+function cached(target: string, options: ReturnType<typeof settings>, expected: string) {
   if (!existsSync(target)) return false;
-  const { command } = options.tool;
+  const { command, noVersion } = options.tool;
   if (command) return existsSync(join(target, command));
-  // crap4s has no --version option. Its release file is the executable.
-  return name === "crap4s" ? sha256(target) === expected : hasVersion(target, options);
+  return noVersion ? sha256(target) === expected : hasVersion(target, options);
 }
 
 function sha256(file: string) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
-function download(url: string, expected: string, member: string, target: string) {
+function download(url: string, expected: string, member: string, target: string, launcher = "") {
   mkdirSync(dirname(target), { recursive: true });
   const tmp = mkdtempSync(join(dirname(target), "download-"));
   try {
@@ -174,6 +222,7 @@ function download(url: string, expected: string, member: string, target: string)
     execFileSync("curl", ["-fsSL", "--retry", "3", "-o", file, url]);
     const actual = sha256(file);
     if (actual !== expected) throw new Error(`wrong checksum for ${url}: ${actual}`);
+    if (launcher) writeFileSync(file, Buffer.concat([Buffer.from(launcher), readFileSync(file)]));
     renameSync(unpack(url, file, member, tmp), target);
   } finally {
     rmSync(tmp, { recursive: true, force: true });

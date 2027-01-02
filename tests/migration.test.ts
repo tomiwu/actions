@@ -2,21 +2,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
-import { makeRepo, repoRoot, runScript } from "./helpers.ts";
+import { anchors, codeBlocks, makeRepo, repoRoot, runScript } from "./helpers.ts";
 
 const path = "docs/migration/README.md";
 const read = (file: string) => readFileSync(join(repoRoot, file), "utf8");
 const guide = read(path);
 
-function block(language: string, text: string) {
-  const blocks = Array.from(guide.matchAll(/```(\w+)\n([\s\S]*?)```/g));
-  return blocks.find(([, tag, code]) => tag === language && code!.includes(text))![2]!;
-}
-
-function anchors(file: string) {
-  return Array.from(read(file).matchAll(/^#+ (.+)$/gm), ([, title]) =>
-    title!.toLowerCase().replace(/[^\w\- ]/g, "").replaceAll(" ", "-"));
-}
+const block = (language: string, text: string) => codeBlocks(guide, language).find((code) => code.includes(text))!;
 
 const { ci } = parse(block("yaml", "uses:")).jobs;
 const local = block("bash", "git clone");
@@ -38,7 +30,7 @@ test("the guide has the six waves", () => {
 });
 
 test("the guide has the rules, the pull request owner and the GATE=local section of the issue", () => {
-  expect(anchors(path)).toEqual(expect.arrayContaining(["rules", "waves", "who-makes-the-pull-request", "gatelocal"]));
+  expect(anchors(guide)).toEqual(expect.arrayContaining(["rules", "waves", "who-makes-the-pull-request", "gatelocal"]));
   for (const rule of [
     "A migration keeps the behaviour.",
     "A new CRAP gate or a threshold change is a separate pull request.",
@@ -60,7 +52,7 @@ test("each relative link goes to a file and a heading that exist", () => {
   for (const [, file, anchor] of links) {
     const target = file ? join(dirname(path), file) : path;
     expect(existsSync(join(repoRoot, target)), target).toBe(true);
-    if (anchor) expect(anchors(target), target).toContain(anchor);
+    if (anchor) expect(anchors(read(target)), target).toContain(anchor);
   }
 });
 

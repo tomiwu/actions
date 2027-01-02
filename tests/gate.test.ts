@@ -2,19 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { parse } from "yaml";
-import { makeRepo, repoRoot, run, runScript } from "./helpers.ts";
+import { codeBlocks, makeRepo, repoRoot, run, runScript } from "./helpers.ts";
 
 const read = (path: string) => readFileSync(join(repoRoot, path), "utf8");
 const guide = read("docs/gate-job.md");
 const example = read("fixtures/gate/.github/workflows/ci.yml");
-const optional = blocks("yaml")[1]!;
+const optional = codeBlocks(guide, "yaml")[1]!;
 const { ci, gate } = parse(example).jobs;
 const { jobs, on } = parse(optional);
-
-function blocks(language: string) {
-  return Array.from(guide.matchAll(/^```(\w+)\n([\s\S]*?)^```$/gm))
-    .flatMap(([, tag, code]) => tag === language ? [code!] : []);
-}
 
 function checkWorkflow(root: string) {
   const result = runScript("check-actionlint.sh", [root]);
@@ -23,13 +18,13 @@ function checkWorkflow(root: string) {
 }
 
 test("the local configuration has a setup command and reports only gate", () => {
-  const config = JSON.parse(blocks("json")[0]!);
+  const config = JSON.parse(codeBlocks(guide, "json")[0]!);
   expect(config.setup).toMatch(/\S/);
   expect(config.checks).toEqual([["gate", "bash scripts/precommit.sh"]]);
 });
 
 test("the command to add gate cannot also remove the old checks", () => {
-  const commands = blocks("bash");
+  const commands = codeBlocks(guide, "bash");
   expect(commands.map((block) => block.match(/--method [A-Z]+/g))).toEqual([
     ["--method POST"],
     ["--method DELETE"],

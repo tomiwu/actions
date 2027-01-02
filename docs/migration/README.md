@@ -159,7 +159,7 @@ Migrate the repositories in this sequence:
 
 | Wave | Repositories |
 | --- | --- |
-| 1 | Pilot: one public TypeScript repository |
+| 1 | Pilot: one public TypeScript repository. See the [migration issue text](image-token-saver.md). |
 | 2 | The other public TypeScript repositories |
 | 3 | Public Scala and Rust repositories |
 | 4 | Public Kotlin and Swift repositories |

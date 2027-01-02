@@ -37,6 +37,19 @@ test("the guide has the six waves", () => {
   expect(Array.from(guide.matchAll(/^\| (\d) \|/gm), ([, wave]) => wave)).toEqual(["1", "2", "3", "4", "5", "6"]);
 });
 
+test("the guide has the rules, the pull request owner and the GATE=local section of the issue", () => {
+  expect(anchors(path)).toEqual(expect.arrayContaining(["rules", "waves", "who-makes-the-pull-request", "gatelocal"]));
+  for (const rule of [
+    "A migration keeps the behaviour.",
+    "A new CRAP gate or a threshold change is a separate pull request.",
+    "Forks and inactive repositories are not migrated.",
+    "They use GATE=local and the shared scripts at the same tag.",
+    "| Has an active owner bot | Write a full migration issue in the caller.",
+    "| Has no active owner bot | The bot of this project makes the pull request. |",
+    "runs the shared scripts from `tomiwu/actions` at the **same tag**",
+  ]) expect(guide, rule).toContain(rule);
+});
+
 test("README links to the guide", () => {
   expect(read("README.md")).toContain(`(${path})`);
 });

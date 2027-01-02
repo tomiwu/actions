@@ -73,8 +73,8 @@ function check(language: Language, args: string[]): Result {
   return { code: failed > 0 ? 1 : 0, text };
 }
 
-function collectCoverage(root: string, command: string) {
-  const { status, error } = spawnSync("bash", ["-eo", "pipefail", "-c", command], { cwd: root, stdio: "inherit" });
+export function collectCoverage(root: string, command: string, env = process.env) {
+  const { status, error } = spawnSync("bash", ["-eo", "pipefail", "-c", command], { cwd: root, env, stdio: "inherit" });
   if (error) throw error;
   if (status !== 0) throw new Error(`the coverage command failed with the exit code ${status}`);
 }

@@ -14,3 +14,9 @@ target/
 .gradle/
 .kotlin/
 .build/
+.venv/
+__pycache__/
+.coverage
+.pytest_cache/
+.ruff_cache/
+/fixtures/python/custom.coverage

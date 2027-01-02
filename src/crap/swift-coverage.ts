@@ -68,9 +68,10 @@ function isLlvm(report: LlvmReport | XcodeReport): report is LlvmReport {
 }
 
 // A region is a part of the code without a branch. Thus a line with a ternary operator has more than one region.
+// A segment starts a region under the same conditions as in llvm-cov. A skipped region has no count.
 function llvmFiles({ data }: LlvmReport): [string, Lines][] {
   return data.flatMap(({ files }) => files).map(({ filename, segments }) => {
-    const entries = segments.filter(([, , , , isEntry, isGap]) => isEntry && !isGap);
+    const entries = segments.filter(([, , , hasCount, isEntry, isGap]) => hasCount && isEntry && !isGap);
     return [filename, countLines(entries.map(([line, , count]) => [line, count]))];
   });
 }

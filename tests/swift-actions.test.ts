@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { installSwift } from "../src/swift-setup.ts";
-import { makeRepo, repoRoot, runScript } from "./helpers.ts";
+import { FAKE_CURL, makeRepo, repoRoot, runScript } from "./helpers.ts";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -107,7 +107,7 @@ function runner(onPath: string, env: Record<string, string>, downloaded = "Swift
   const members = ["ubuntu24.04", "ubuntu24.04-aarch64"].map((platform) => `swift-6.3-RELEASE-${platform}`);
   const root = makeRepo({
     "bin/swift": swift(onPath),
-    "bin/curl": '#!/bin/sh\nfor url; do :; done\necho "$url" > "$URL_FILE"\nwhile [ "$1" != "-o" ]; do shift; done\ncp "$ARCHIVE" "$2"\n',
+    "bin/curl": FAKE_CURL,
     ...Object.fromEntries(members.map((member) => [`${member}/usr/bin/swift`, swift(downloaded)])),
   });
   const archive = join(root, "swift.tar.gz");

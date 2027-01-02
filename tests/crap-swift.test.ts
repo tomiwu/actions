@@ -19,9 +19,10 @@ type Region = [number, number, number];
 function llvm(files: Record<string, Region[]>) {
   const entries = Object.entries(files).map(([file, regions]) => ({
     filename: `ROOT/${file}`,
-    // After each region entry there is a segment that is not an entry, and a gap. They must not count.
+    // After each region entry there is a segment that is not an entry, a gap and a skipped region without a count. They must not count.
     segments: regions.flatMap(([line, column, count]) => [
       [line, column, count, true, true, false], [line, column + 1, 0, true, false, false], [line, column + 2, 0, true, true, true],
+      [line, column + 3, 0, false, true, false],
     ]),
   }));
   return JSON.stringify({ type: "llvm.coverage.json.export", version: "3.0.1", data: [{ files: entries }] });

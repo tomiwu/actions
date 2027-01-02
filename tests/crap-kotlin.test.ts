@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { runKotlinCrap } from "../src/crap/kotlin.ts";
+import { findLizardUnits } from "../src/crap/lizard.ts";
 import { makeRepo, runScript } from "./helpers.ts";
 
 beforeEach(() => {
@@ -175,6 +176,25 @@ test("the check cannot run with a Lizard version without a checksum, or without 
   const bin = makeRepo({ python3: "#!/bin/sh\necho 'Error: sample' >&2\necho '[]'\n" });
   vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
   expect(crap(ok)).toMatchObject({ code: 2, text: expect.stringContaining("Error: sample") });
+});
+
+// The input is larger than the pipe buffer. Thus the write always fails when Python stops before it reads the input.
+const LARGE_INPUT = Array.from({ length: 100_000 }, (_, index) => `src/main/kotlin/sample/File${index}.kt`);
+test.each([
+  ["an error message", "echo 'Error: sample' >&2\nexit 0", /exit code 0\n[^]*Error: sample/],
+  ["a failure exit code", "echo 'No module named lizard' >&2\nexit 1", /exit code 1\n[^]*No module named lizard/],
+  ["no message", "echo '[]'", /EPIPE/],
+])("the check shows the cause when Python stops before it reads the input, with %s", (_name, script, message) => {
+  const bin = makeRepo({ python3: `#!/bin/sh\n${script}\n` });
+  vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+  expect(() => findLizardUnits(bin, LARGE_INPUT)).toThrow(message);
+});
+
+test("the check shows the cause when there is no Python", () => {
+  const root = makeRepo({});
+  findLizardUnits(root, []); // This call installs Lizard while PATH has all tools.
+  vi.stubEnv("PATH", root);
+  expect(() => findLizardUnits(root, [])).toThrow("ENOENT");
 });
 
 test("the script runs in the local gate, and an empty option selects the default", () => {

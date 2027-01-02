@@ -1,13 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-
-interface Instructions {
-  missed: number;
-  covered: number;
-}
-
-/** Instructions of each line of a source file. */
-export type Lines = Map<number, Instructions>;
+import { mergeLines, type Lines } from "./line-counts.ts";
 
 interface Report {
   name: string;
@@ -70,7 +63,7 @@ export function coverageFinder(reports: readonly Report[]) {
       if (user) throw new Error(`${user} and ${file} have the same package and name in ${found[index]!.name}`);
       users.set(lines, file);
     }
-    return parts.length === 0 ? undefined : merge(parts);
+    return parts.length === 0 ? undefined : mergeLines(parts);
   };
 }
 
@@ -79,36 +72,4 @@ function nearest(reports: readonly Report[], file: string): readonly Report[] {
   const near = reports.filter(({ module }) => file.startsWith(module));
   const depth = Math.max(...near.map(({ module }) => module.length));
   return near.length === 0 ? reports : near.filter(({ module }) => module.length === depth);
-}
-
-function merge(parts: readonly Lines[]): Lines {
-  const merged: Lines = new Map();
-  for (const [line, count] of parts.flatMap((lines) => [...lines])) {
-    const other = merged.get(line);
-    if (!other || other.covered < count.covered) merged.set(line, count);
-  }
-  return merged;
-}
-
-interface Span {
-  line: number;
-  end: number;
-}
-
-/** Gives the ratio of covered instructions in a unit. The lines of a nested unit do not belong to the outer unit. */
-export function instructionCoverage(unit: Span, units: readonly Span[], lines: Lines): number {
-  const nested = units.filter((other) => other !== unit && unit.line <= other.line && other.end <= unit.end);
-  const all = [...lines].filter(([line]) => contains(unit, line));
-  const own = all.filter(([line]) => !nested.some((other) => contains(other, line)));
-  let missed = 0;
-  let covered = 0;
-  for (const [, count] of own.length > 0 ? own : all) {
-    missed += count.missed;
-    covered += count.covered;
-  }
-  return covered === 0 ? 0 : covered / (missed + covered);
-}
-
-function contains({ line, end }: Span, position: number): boolean {
-  return line <= position && position <= end;
 }

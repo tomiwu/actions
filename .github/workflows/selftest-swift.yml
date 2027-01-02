@@ -1,0 +1,58 @@
+name: Self-test Swift
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/swift-ci.yml
+    with:
+      working-directory: fixtures/swift
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/swift-ci.yml
+    with:
+      working-directory: fixtures/swift
+      swift-version: ""
+      run-format: false
+      lint-command: swiftlint lint --strict Sources && swift format lint --strict Package.swift
+      build-command: swift build --configuration release
+      test-command: swift test --parallel
+      coverage-command: swift test --enable-code-coverage --scratch-path .build/coverage
+      extra-setup-command: echo ready > setup-note.log
+      extra-command: grep ready setup-note.log
+      crap-threshold: 4
+      crap-report: .build/coverage/debug/codecov/*.json
+      crap-sources: Sources
+      timeout-minutes: 10
+
+  # This job uses the Swift and the coverage report of Xcode.
+  xcode:
+    uses: ./.github/workflows/swift-ci.yml
+    with:
+      working-directory: fixtures/swift
+      runs-on: macos-latest
+      swift-version: ""
+      coverage-command: >-
+        xcodebuild test -scheme Sample -destination platform=macOS
+        -enableCodeCoverage YES -resultBundlePath build/Sample.xcresult
+      crap-report: build/Sample.xcresult
+
+  # The sample project has units with the scores 4 and 6. This job also shows that the local gate works without an action.
+  threshold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./swift/setup
+      - name: Compare the exit code for each threshold
+        run: bash scripts/selftest-crap-swift.sh fixtures/crap/swift

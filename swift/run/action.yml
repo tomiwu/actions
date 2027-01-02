@@ -1,0 +1,26 @@
+name: Swift command
+description: Runs a command that can start the pinned version of SwiftLint. Use it after the Swift setup action.
+inputs:
+  command:
+    description: Command to run. If it starts swiftlint, the action installs SwiftLint.
+    default: swiftlint lint --strict
+  working-directory:
+    description: Project directory.
+    default: .
+  swiftlint-version:
+    description: SwiftLint version.
+    default: "0.65.1"
+  swiftlint-sha256:
+    description: SHA-256 of the SwiftLint zip file. It is necessary only for a version that is not the default.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Run the command
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.command }}
+        SWIFTLINT_VERSION: ${{ inputs.swiftlint-version }}
+        SWIFTLINT_SHA256: ${{ inputs.swiftlint-sha256 }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/run-swift.sh" "$COMMAND"

@@ -110,3 +110,22 @@ test("Lizard is a Python package, and the command on PATH cannot replace it", ()
   writeFileSync(path, "broken");
   expect(readFileSync(ensureTool("lizard"), "utf8")).toBe("data");
 });
+
+const fakeCurl = '#!/bin/sh\nfor url; do :; done\necho "$url" > "$URL_FILE"\nwhile [ "$1" != "-o" ]; do shift; done\ncp "$ARCHIVE" "$2"\n';
+
+test("SwiftLint comes from a zip file", () => {
+  const root = makeRepo({ "bin/curl": fakeCurl, swiftlint: "#!/bin/sh\necho 0.65.0\n", LICENSE: "sample" });
+  const archive = join(root, "sample.zip");
+  execFileSync("python3", ["-m", "zipfile", "-c", archive, "swiftlint", "LICENSE"], { cwd: root });
+  vi.stubEnv("ARCHIVE", archive);
+  vi.stubEnv("URL_FILE", join(root, "url"));
+  vi.stubEnv("PATH", `${root}/bin:${process.env.PATH}`);
+  vi.stubEnv("TOOLS_DIR", join(root, "tools"));
+  vi.stubEnv("SWIFTLINT_VERSION", "0.65.0");
+  vi.stubEnv("SWIFTLINT_SHA256", createHash("sha256").update(readFileSync(archive)).digest("hex"));
+  const path = ensureTool("swiftlint");
+  expect(execFileSync(path, { encoding: "utf8" })).toBe("0.65.0\n");
+  expect(readFileSync(join(root, "url"), "utf8")).toMatch(/\/realm\/SwiftLint\/releases\/download\/0\.65\.0\/[a-z_0-9]+\.zip$/m);
+  unlinkSync(archive);
+  expect(ensureTool("swiftlint")).toBe(path);
+});

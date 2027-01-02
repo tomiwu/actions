@@ -1,0 +1,5 @@
+excluded:
+  - .build
+# swift-format adds these commas.
+trailing_comma:
+  mandatory_comma: true

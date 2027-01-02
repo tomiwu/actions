@@ -1,14 +1,3 @@
 #!/usr/bin/env bash
-# Runs a command. If the command starts ktlint or detekt, the script puts the pinned version on PATH.
 set -euo pipefail
-command=${1:?usage: run-kotlin.sh command}
-
-start=$'(^|[;&|(\n])[[:space:]]*'
-end='([[:space:];&|)]|$)'
-for tool in ktlint detekt; do
-  if [[ $command =~ $start$tool$end ]]; then
-    path=$(bash "$(dirname "$0")/ensure-tool.sh" "$tool")
-    PATH=$(dirname "$path"):$PATH
-  fi
-done
-exec bash -eo pipefail -c "$command"
+exec bash "$(dirname "$0")/run-with-tools.sh" "${1:?usage: run-kotlin.sh command}" ktlint detekt

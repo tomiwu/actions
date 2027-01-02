@@ -1,0 +1,52 @@
+name: Swift CRAP check
+description: Fails when the CRAP score of a Swift unit is equal to or more than the threshold. Use it after the Swift setup action.
+inputs:
+  working-directory:
+    description: Project directory.
+    default: .
+  coverage-command:
+    description: Command that runs the tests and writes the coverage reports.
+    default: swift test --enable-code-coverage
+  crap-threshold:
+    description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+    default: "6"
+  crap-command:
+    description: Command that replaces the shared CRAP script. It gets the limit in the variable CRAP_THRESHOLD.
+    default: ""
+  crap-report:
+    description: Coverage reports or glob patterns, with a space between each item. Empty = .build/debug/codecov/*.json. An .xcresult bundle is also a report.
+    default: ""
+  crap-sources:
+    description: Directories with the Swift files, with a space between each directory. Empty = all Swift files without tests and manifests.
+    default: ""
+  lizard-version:
+    description: Lizard version.
+    default: "1.26.3"
+  lizard-sha256:
+    description: SHA-256 of the Lizard wheel file. It is necessary only for a version that is not the default.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Run the CRAP command of the caller
+      if: inputs.crap-command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.crap-command }}
+        CRAP_THRESHOLD: ${{ inputs.crap-threshold }}
+      run: bash -eo pipefail -c "$COMMAND"
+    - name: Check the CRAP score of each Swift unit
+      if: inputs.crap-command == ''
+      shell: bash
+      env:
+        ROOT: ${{ inputs.working-directory }}
+        THRESHOLD: ${{ inputs.crap-threshold }}
+        COVERAGE_COMMAND: ${{ inputs.coverage-command }}
+        REPORT: ${{ inputs.crap-report }}
+        SOURCES: ${{ inputs.crap-sources }}
+        LIZARD_VERSION: ${{ inputs.lizard-version }}
+        LIZARD_SHA256: ${{ inputs.lizard-sha256 }}
+      run: |
+        bash "$GITHUB_ACTION_PATH/../../scripts/crap-swift.sh" --root="$ROOT" --threshold="$THRESHOLD" \
+          --coverage-command="$COVERAGE_COMMAND" --report="$REPORT" --source="$SOURCES"

@@ -22,6 +22,23 @@ export function makeRepo(files: Record<string, string>): string {
   return root;
 }
 
+/** Returns the contents of the Markdown code blocks with the given language. A block in a list has an indent. */
+export function codeBlocks(text: string, language: string): string[] {
+  return Array.from(text.matchAll(/^( *)```(\w+)\n([\s\S]*?)^\1```$/gm))
+    .flatMap(([, indent, tag, code]) => tag === language ? [code!.replaceAll(new RegExp(`^${indent}`, "gm"), "")] : []);
+}
+
+/** Returns the first Markdown code block with the given language that contains the text. */
+export function codeBlock(text: string, language: string, contains: string): string {
+  return codeBlocks(text, language).find((code) => code.includes(contains))!;
+}
+
+/** Returns the GitHub anchor of each Markdown heading. */
+export function anchors(text: string): string[] {
+  return Array.from(text.matchAll(/^#+ (.+)$/gm), ([, title]) =>
+    title!.toLowerCase().replace(/[^\w\- ]/g, "").replaceAll(" ", "-"));
+}
+
 /** Runs a script of this repository outside Actions, in the same way as the local gate. */
 export function runScript(name: string, args: string[] = [], env: Record<string, string> = {}, cwd = repoRoot) {
   return run("bash", [resolve(repoRoot, "scripts", name), ...args], env, cwd);

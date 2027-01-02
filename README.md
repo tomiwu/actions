@@ -145,6 +145,7 @@ See [docs/protect-main.md](docs/protect-main.md) for the options.
 - [docs/stale-work.md](docs/stale-work.md): sample caller, inputs and behaviour of the stale-work check.
 - [docs/gate-job.md](docs/gate-job.md): the stable `gate` job in a caller.
 - [docs/migration/README.md](docs/migration/README.md): how a caller migrates to `tomiwu/actions@v1`.
+- [docs/migration/image-token-saver.md](docs/migration/image-token-saver.md): text of the migration issue for the pilot caller.
 - [docs/protect-main.md](docs/protect-main.md): options and behaviour of the branch protection script.
 - [docs/overview.md](docs/overview.md): structure and call pattern.
 - [GLOSSARY.md](GLOSSARY.md): terms.

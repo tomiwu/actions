@@ -8,10 +8,21 @@ This repository is public. The licence is MIT (see [LICENSE](LICENSE)).
 
 ## Status
 
-The repository is in setup. The workflows and actions come from the issues of this repository.
-Available: [TypeScript](docs/typescript.md), [Scala](docs/scala.md), [Rust](docs/rust.md), [Blood](docs/blood.md), [Kotlin](docs/kotlin.md), [Swift](docs/swift.md), [Python](docs/python.md), [Dependabot auto-merge](docs/dependabot-auto-merge.md), [release](docs/release.md)
-and the [Sandcastle stale-work check](docs/stale-work.md).
-The first release is `v1.0.0`. Until that release, do not call this repository from a project.
+The first release is `v1.0.0`. Call this repository only after the tag `v1` exists.
+
+| Document | Reusable workflow | Composite actions |
+| --- | --- | --- |
+| [TypeScript](docs/typescript.md) | `.github/workflows/typescript-ci.yml` | `tomiwu/actions/typescript/setup`, `tomiwu/actions/typescript/crap` |
+| [Scala](docs/scala.md) | `.github/workflows/scala-ci.yml` | `tomiwu/actions/scala/setup`, `tomiwu/actions/scala/run`, `tomiwu/actions/scala/crap` |
+| [Rust](docs/rust.md) | `.github/workflows/rust-ci.yml` | `tomiwu/actions/rust/setup`, `tomiwu/actions/rust/crap` |
+| [Blood](docs/blood.md) | `.github/workflows/blood-ci.yml` | `tomiwu/actions/blood/setup`, `tomiwu/actions/blood/crap` |
+| [Kotlin](docs/kotlin.md) | `.github/workflows/kotlin-ci.yml` | `tomiwu/actions/kotlin/setup`, `tomiwu/actions/kotlin/run`, `tomiwu/actions/kotlin/crap` |
+| [Swift](docs/swift.md) | `.github/workflows/swift-ci.yml` | `tomiwu/actions/swift/setup`, `tomiwu/actions/swift/run`, `tomiwu/actions/swift/crap` |
+| [Python](docs/python.md) | `.github/workflows/python-ci.yml` | `tomiwu/actions/python/setup`, `tomiwu/actions/python/crap` |
+| [Blood pin update](docs/blood.md) | `.github/workflows/update-blood.yml` | `tomiwu/actions/blood/update` |
+| [Dependabot auto-merge](docs/dependabot-auto-merge.md) | `.github/workflows/dependabot-auto-merge.yml` | `tomiwu/actions/dependabot/auto-merge` |
+| [Release](docs/release.md) | `.github/workflows/release.yml` | `tomiwu/actions/release` |
+| [Sandcastle stale-work check](docs/stale-work.md) | `.github/workflows/sandcastle-stale-work.yml` | `tomiwu/actions/stale-work` |
 
 ## What is shared
 
@@ -73,6 +84,7 @@ See [docs/gate-job.md](docs/gate-job.md) to add jobs, change branch protection o
 - The tag `v1` moves to the newest compatible release.
 - Callers pin `@v1`.
 - A breaking change makes `v2`.
+- See [docs/release.md](docs/release.md#release-tomiwuactions) for the release process.
 - Each caller adds the Dependabot ecosystem `github-actions`. Dependabot then proposes a pull request for a new major version.
 - Third-party actions in this repository are pinned by full commit SHA. Dependabot updates them.
 
@@ -129,7 +141,7 @@ See [docs/protect-main.md](docs/protect-main.md) for the options.
 - [docs/swift.md](docs/swift.md): inputs of the Swift workflow and actions.
 - [docs/python.md](docs/python.md): inputs of the Python workflow and actions.
 - [docs/dependabot-auto-merge.md](docs/dependabot-auto-merge.md): sample caller, inputs and behaviour of the auto-merge workflow.
-- [docs/release.md](docs/release.md): sample caller, inputs and behaviour of the release workflow.
+- [docs/release.md](docs/release.md): sample caller, inputs and behaviour of the release workflow, and the release process of this repository.
 - [docs/stale-work.md](docs/stale-work.md): sample caller, inputs and behaviour of the stale-work check.
 - [docs/gate-job.md](docs/gate-job.md): the stable `gate` job in a caller.
 - [docs/migration/README.md](docs/migration/README.md): how a caller migrates to `tomiwu/actions@v1`.

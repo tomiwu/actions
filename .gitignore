@@ -10,3 +10,6 @@ target/
 /fixtures/scala-mill/mill
 /fixtures/scala-mill/out/
 /fixtures/blood/sample
+/fixtures/**/build/
+.gradle/
+.kotlin/

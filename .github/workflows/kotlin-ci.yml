@@ -1,0 +1,221 @@
+name: Kotlin CI
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Project directory in the caller.
+        type: string
+        default: .
+      java-version:
+        description: Java version (Temurin).
+        type: string
+        default: "25"
+      gradle-version:
+        description: Gradle version that the command gradle uses. Empty = the project uses its Gradle wrapper.
+        type: string
+        default: ""
+      gradle-cache-provider:
+        description: Cache provider of gradle/actions/setup-gradle, one of basic, enhanced and external.
+        type: string
+        default: basic
+      format-command:
+        description: Command of the job format. It can start ktlint and detekt.
+        type: string
+        default: ktlint
+      lint-command:
+        description: Command of the job lint. It can start ktlint and detekt.
+        type: string
+        default: detekt
+      build-command:
+        description: Command of the job build.
+        type: string
+        default: ./gradlew assemble
+      test-command:
+        description: Command of the job test.
+        type: string
+        default: ./gradlew test
+      coverage-command:
+        description: Command that runs the tests and writes the JaCoCo XML reports in the job crap.
+        type: string
+        default: ./gradlew test jacocoTestReport
+      extra-setup-command:
+        description: Command that runs after the setup in each job.
+        type: string
+        default: ""
+      extra-command:
+        description: Command that runs after the tests in the job test.
+        type: string
+        default: ""
+      crap-threshold:
+        description: CRAP limit. A unit fails when its score is equal to or more than the limit.
+        type: number
+        default: 6
+      crap-command:
+        description: Command that replaces the shared CRAP script. It gets the limit in CRAP_THRESHOLD.
+        type: string
+        default: ""
+      crap-report:
+        description: JaCoCo XML reports or glob patterns, with a space between each item. Empty = build/reports/jacoco of each module.
+        type: string
+        default: ""
+      crap-sources:
+        description: Directories with the Kotlin files, with a space between each directory. Empty = the main source sets of each module.
+        type: string
+        default: ""
+      ktlint-version:
+        description: ktlint version.
+        type: string
+        default: "2.0.0"
+      ktlint-sha256:
+        description: SHA-256 of the ktlint release file. Necessary only for a version that is not the default.
+        type: string
+        default: ""
+      detekt-version:
+        description: detekt version.
+        type: string
+        default: "1.23.8"
+      detekt-sha256:
+        description: SHA-256 of the detekt JAR file. Necessary only for a version that is not the default.
+        type: string
+        default: ""
+      lizard-version:
+        description: Lizard version.
+        type: string
+        default: "1.26.3"
+      lizard-sha256:
+        description: SHA-256 of the Lizard wheel file. Necessary only for a version that is not the default.
+        type: string
+        default: ""
+      run-format:
+        description: Run the job format.
+        type: boolean
+        default: true
+      run-lint:
+        description: Run the job lint.
+        type: boolean
+        default: true
+      run-build:
+        description: Run the job build.
+        type: boolean
+        default: true
+      run-crap:
+        description: Run the job crap.
+        type: boolean
+        default: true
+      runs-on:
+        description: Runner label of each job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of each job.
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+
+# `$/` is this repository at the commit of this workflow, also when a different repository calls the workflow.
+jobs:
+  format:
+    if: inputs.run-format
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup
+        uses: $/kotlin/setup
+        with:
+          java-version: ${{ inputs.java-version }}
+          gradle-version: ${{ inputs.gradle-version }}
+          gradle-cache-provider: ${{ inputs.gradle-cache-provider }}
+      - &extra-setup
+        name: Run the extra setup command
+        if: inputs.extra-setup-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.extra-setup-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+      - name: Check the format
+        uses: $/kotlin/run
+        with:
+          command: ${{ inputs.format-command }}
+          working-directory: ${{ inputs.working-directory }}
+          ktlint-version: ${{ inputs.ktlint-version }}
+          ktlint-sha256: ${{ inputs.ktlint-sha256 }}
+          detekt-version: ${{ inputs.detekt-version }}
+          detekt-sha256: ${{ inputs.detekt-sha256 }}
+
+  lint:
+    if: inputs.run-lint
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Lint the code
+        uses: $/kotlin/run
+        with:
+          command: ${{ inputs.lint-command }}
+          working-directory: ${{ inputs.working-directory }}
+          ktlint-version: ${{ inputs.ktlint-version }}
+          ktlint-sha256: ${{ inputs.ktlint-sha256 }}
+          detekt-version: ${{ inputs.detekt-version }}
+          detekt-sha256: ${{ inputs.detekt-sha256 }}
+
+  build:
+    if: inputs.run-build
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Build the project
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  test:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Run the tests
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.test-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+      - name: Run the extra command
+        if: inputs.extra-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.extra-command }}
+        run: bash -eo pipefail -c "$COMMAND"
+
+  crap:
+    if: inputs.run-crap
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - *checkout
+      - *setup
+      - *extra-setup
+      - name: Check the CRAP score
+        uses: $/kotlin/crap
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          coverage-command: ${{ inputs.coverage-command }}
+          crap-threshold: ${{ inputs.crap-threshold }}
+          crap-command: ${{ inputs.crap-command }}
+          crap-report: ${{ inputs.crap-report }}
+          crap-sources: ${{ inputs.crap-sources }}
+          lizard-version: ${{ inputs.lizard-version }}
+          lizard-sha256: ${{ inputs.lizard-sha256 }}

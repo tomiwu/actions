@@ -1,0 +1,49 @@
+name: Self-test Kotlin
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/kotlin-ci.yml
+    with:
+      working-directory: fixtures/kotlin
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/kotlin-ci.yml
+    with:
+      working-directory: fixtures/kotlin
+      java-version: "21"
+      gradle-version: "9.9.4"
+      run-format: false
+      lint-command: detekt --parallel && ktlint "src/**/*.kt"
+      build-command: gradle jar
+      test-command: gradle check
+      coverage-command: gradle test jacocoTestReport
+      extra-setup-command: echo ready > setup-note.log
+      extra-command: grep ready setup-note.log
+      crap-threshold: 4
+      crap-report: build/reports/jacoco/test/*.xml
+      crap-sources: src/main/kotlin
+      timeout-minutes: 10
+
+  # The sample project has units with the scores 4 and 6. This job also shows that the local gate works without an action.
+  threshold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./kotlin/setup
+        with:
+          gradle-version: "9.9.4"
+      - name: Compare the exit code for each threshold
+        run: bash scripts/selftest-crap-kotlin.sh fixtures/crap/kotlin --coverage-command="gradle test jacocoTestReport"

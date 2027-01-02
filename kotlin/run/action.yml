@@ -1,0 +1,34 @@
+name: Kotlin command
+description: Runs a command that can start the pinned versions of ktlint and detekt. Use it after the Kotlin setup action.
+inputs:
+  command:
+    description: Command to run. If it starts ktlint or detekt, the action installs the tool.
+    default: ktlint
+  working-directory:
+    description: Project directory.
+    default: .
+  ktlint-version:
+    description: ktlint version.
+    default: "2.0.0"
+  ktlint-sha256:
+    description: SHA-256 of the ktlint release file. It is necessary only for a version that is not the default.
+    default: ""
+  detekt-version:
+    description: detekt version.
+    default: "1.23.8"
+  detekt-sha256:
+    description: SHA-256 of the detekt JAR file. It is necessary only for a version that is not the default.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Run the command
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.command }}
+        KTLINT_VERSION: ${{ inputs.ktlint-version }}
+        KTLINT_SHA256: ${{ inputs.ktlint-sha256 }}
+        DETEKT_VERSION: ${{ inputs.detekt-version }}
+        DETEKT_SHA256: ${{ inputs.detekt-sha256 }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/run-kotlin.sh" "$COMMAND"

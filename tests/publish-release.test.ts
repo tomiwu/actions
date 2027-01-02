@@ -29,21 +29,25 @@ test.each([
   ["`tomiwu/actions/scripts@v1`", ["scripts"]],
   ["`tomiwu/actions/release@v1` and `.github/workflows/release.yml`", []],
   ["https://github.com/tomiwu/actions/releases and `tomiwu/actions@v1`", []],
+  ["Files in `.github/workflows/` and `./.github/workflows/...`", []],
 ])("the text %j has the missing targets %j", (text, missing) => {
   expect(missingTargets(text)).toEqual(missing);
 });
 
 const workflow = parse(read(".github/workflows/publish-release.yml"));
+const patterns: string[] = workflow.on.push.tags;
+
+test("only a tag push starts the workflow, and each tag pattern is also a regular expression", () => {
+  expect(Object.keys(workflow.on)).toEqual(["push"]);
+  expect(Object.keys(workflow.on.push)).toEqual(["tags"]);
+  // In a filter pattern of GitHub, only the period has a different meaning than in a regular expression.
+  for (const pattern of patterns) expect(pattern).toMatch(/^[v0-9[\]+.-]+$/);
+});
 
 test.each([
   ["v1.0.0", true], ["v10.20.30", true],
   ["v1", false], ["v2", false], ["v1.0", false], ["v1.0.0-rc.1", false], ["1.0.0", false], ["v1x0x0", false],
 ])("the tag %s starts the workflow: %s", (tag, starts) => {
-  expect(Object.keys(workflow.on)).toEqual(["push"]);
-  expect(Object.keys(workflow.on.push)).toEqual(["tags"]);
-  // In a filter pattern of GitHub, only the period has a different meaning than in a regular expression.
-  const patterns: string[] = workflow.on.push.tags;
-  for (const pattern of patterns) expect(pattern).toMatch(/^[v0-9[\]+.-]+$/);
   expect(patterns.some((pattern) => new RegExp(`^${pattern.replaceAll(".", "\\.")}$`).test(tag))).toBe(starts);
 });
 
@@ -70,15 +74,15 @@ test("the guide has the steps of the process", () => {
 const blocks = Array.from(guide.matchAll(/```bash\n([\s\S]*?)```/g), ([, code]) => code!.replace(/^ {3}/gm, ""));
 const command = (text: string) => blocks.find((code) => code.includes(text))!;
 
+const gitIdentity = {
+  GIT_AUTHOR_NAME: "Sample", GIT_AUTHOR_EMAIL: "sample@example.invalid",
+  GIT_COMMITTER_NAME: "Sample", GIT_COMMITTER_EMAIL: "sample@example.invalid",
+};
+
 /** Makes a clone with two commits on main and gives a function that runs commands in it. */
 function makeClone() {
   const root = makeRepo({});
-  const shell = (code: string, cwd = join(root, "clone")) => {
-    const identity = { name: "Sample", email: "sample@example.invalid" };
-    const env = Object.fromEntries(Object.entries(identity).flatMap(([key, value]) =>
-      ["AUTHOR", "COMMITTER"].map((role) => [`GIT_${role}_${key.toUpperCase()}`, value])));
-    return run("bash", ["-c", code], env, cwd);
-  };
+  const shell = (code: string, cwd = join(root, "clone")) => run("bash", ["-c", code], gitIdentity, cwd);
   const prepared = shell([
     "set -e", "git init -q --bare -b main origin.git", "git clone -q origin.git clone", "cd clone", "git checkout -q -B main",
     "git commit -q --allow-empty -m one", "git commit -q --allow-empty -m two", "git push -q origin main",

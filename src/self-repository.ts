@@ -25,7 +25,7 @@ function prefixIndex(text: string, file: string, value: Scalar): number {
 
 /** Gives each path of a workflow or an action of this repository that the text names and that does not exist. */
 export function missingTargets(text: string): string[] {
-  const names = text.matchAll(/(?<!github\.com\/)(?:tomiwu\/actions\/|(?=\.github\/workflows\/))([\w./-]*\w)/g);
+  const names = text.matchAll(/(?<!github\.com\/)(?:tomiwu\/actions\/|(?=\.github\/workflows\/\w))([\w./-]*\w)/g);
   return [...new Set(Array.from(names, ([, path]) => path!))].filter((path) => !hasTarget(path));
 }
 

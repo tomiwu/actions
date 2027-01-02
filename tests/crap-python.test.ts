@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
+import { runPythonCrap } from "../src/crap/python.ts";
 import { makeRepo, repoRoot, run, runScript } from "./helpers.ts";
 
 const SCRIPT = join(repoRoot, "scripts/crap-python.py");
@@ -25,10 +26,15 @@ function report(files: Record<string, [executed: number[], missing: number[]]>) 
 
 const environment = (extra: Record<string, string> = {}) => ({ PYTHONPATH: makeRepo({ "coverage.py": COVERAGE }), ...extra });
 
-/** Runs the script of the local gate in the project. The coverage data exists before the check. */
+beforeEach(() => {
+  for (const name of ["RADON_VERSION", "RADON_SHA256", "COVERAGE_FILE", "CRAP_PYTHON"]) vi.stubEnv(name, undefined);
+  vi.stubEnv("PYTHONPATH", environment().PYTHONPATH);
+  return () => vi.unstubAllEnvs();
+});
+
+/** Runs the check in the project. The coverage data exists before the check. */
 function crap(files: Record<string, string>, args: string[] = [], root = makeRepo(files)) {
-  const { status, output } = run("python3", [SCRIPT, "--coverage-command=true", ...args], environment(), root);
-  return { code: status, text: output };
+  return runPythonCrap(["--root", root, "--coverage-command=true", ...args]);
 }
 
 const FOUR = `def four(x):
@@ -128,6 +134,12 @@ test("a caller can set the sources and the data file", () => {
   expect(scored(text)).toEqual(["code/tests/a.py", "more/b.py"]);
 });
 
+test("units with the same score keep the order of the paths, with each directory before a longer file name", () => {
+  const files = { "a-b.py": unit, "a/b.py": unit, "a.py": unit };
+  const { text } = crap({ ...files, [DATA]: report(Object.fromEntries(Object.keys(files).map((file) => [file, covered]))) });
+  expect(Array.from(text.matchAll(/% (.*):1 a$/gm), ([, file]) => file)).toEqual(["a/b.py", "a-b.py", "a.py"]);
+});
+
 test("the report agrees with the sources when the project path is a symbolic link", () => {
   const root = makeRepo({});
   const link = join(root, "link");
@@ -181,12 +193,12 @@ test("the check cannot run with a Radon version without a checksum", () => {
 test("an empty option selects the default", () => {
   const root = makeRepo({ ...ok, "bin/pytest": '#!/bin/sh\necho "$*" > calls.log\n' });
   const env = environment({ PATH: `${root}/bin:${process.env.PATH}` });
-  const args = [SCRIPT, "--threshold=", "--coverage-command=", "--coverage-file=", "--source="];
+  const args = [SCRIPT, "--root=", "--threshold=", "--coverage-command=", "--coverage-file=", "--source="];
   expect(run("python3", args, env, root)).toMatchObject({
     status: 0, output: expect.stringContaining("crap: 1 unit(s), 0 with a score of 6 or more"),
   });
   expect(readFileSync(join(root, "calls.log"), "utf8")).toBe("--cov\n");
-  expect(existsSync(join(repoRoot, "scripts/__pycache__"))).toBe(false);
+  for (const directory of ["scripts", "src/crap"]) expect(existsSync(join(repoRoot, directory, "__pycache__"))).toBe(false);
 });
 
 test("the threshold self-test checks both failing units", () => {

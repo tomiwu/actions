@@ -48,3 +48,17 @@ test("each third-party action has a full commit SHA and a version comment", () =
   expect(uses.length).toBeGreaterThan(0);
   for (const line of uses) expect(line).toMatch(/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
 });
+
+// PS5: logic longer than about 10 lines is TypeScript. A shell or Python file only starts it or does what only that language can do.
+const LONG_FILES: Record<string, string> = {
+  "src/crap/python-units.py": "It needs the syntax tree of Python and Radon.",
+  ...Object.fromEntries(["build-image", "loop-health", "loop-health-test", "podman-env", "start-loop", "stop-loop"]
+    .map((name) => [`scripts/${name}.sh`, "It starts and monitors the loop on the host. The checks do not use it."])),
+};
+
+test("each shell and Python file outside the fixtures has at most 15 lines of code", () => {
+  const codeLines = (file: string) => read(file).split("\n").filter((line) => !/^\s*(#|$)/.test(line)).length;
+  const files = gitFiles("*.sh", "*.py").filter((file) => !file.startsWith("fixtures/") && !(file in LONG_FILES));
+  expect(files.length).toBeGreaterThan(0);
+  expect(files.filter((file) => codeLines(file) > 15)).toEqual([]);
+});

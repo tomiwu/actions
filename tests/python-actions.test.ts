@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { parse } from "yaml";
+import { main } from "../src/python-setup.ts";
 import { makeRepo, repoRoot, runScript } from "./helpers.ts";
 
 const read = (path: string) => readFileSync(join(repoRoot, path), "utf8");
@@ -93,12 +94,22 @@ printf '#!/bin/sh\\necho "pip $*" >> calls.log\\n' > .venv/bin/pip
 chmod +x .venv/bin/pip
 `;
 
+afterEach(() => vi.unstubAllEnvs());
+
+/** Runs the setup in a new project. Each call starts with the variables of the test process. */
 function install(env: Record<string, string>) {
+  vi.unstubAllEnvs();
   const root = makeRepo({ "bin/uv": UV, "bin/python3": PYTHON });
   const files = { GITHUB_PATH: join(root, "path"), GITHUB_ENV: join(root, "env") };
-  const result = runScript("install-python.sh", [], { PATH: `${root}/bin:${process.env.PATH}`, ...files, ...env }, root);
+  const inputs = { PACKAGE_MANAGER: undefined, INSTALL_COMMAND: undefined, UV_PYTHON: undefined, UV_VERSION: undefined, UV_SHA256: undefined };
+  const variables = { ...inputs, PATH: `${root}/bin:${process.env.PATH}`, ...files, ...env };
+  for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+  const messages = vi.spyOn(console, "error").mockImplementation(() => {});
+  const status = main(root);
+  const output = messages.mock.calls.map((args) => args.join(" ")).join("\n");
+  messages.mockRestore();
   const text = (name: string) => existsSync(join(root, name)) ? readFileSync(join(root, name), "utf8").replaceAll(root, "ROOT") : "";
-  return { ...result, calls: text("calls.log"), path: text("path"), env: text("env") };
+  return { status, output, calls: text("calls.log"), path: text("path"), env: text("env") };
 }
 
 test("uv installs the locked packages, and the next steps use its environment and its Python", () => {
@@ -124,11 +135,23 @@ test.each([["uv", "uv", "uv sync --all-groups python=none\n"], ["pip", "pip", "p
 );
 
 test("the setup fails for an unknown package manager and for a failed install", () => {
-  expect(install({ PACKAGE_MANAGER: "conda" })).toMatchObject({ status: 2, output: expect.stringContaining("unknown package manager: conda") });
+  for (const PACKAGE_MANAGER of ["conda", "toString"]) {
+    expect(install({ PACKAGE_MANAGER })).toMatchObject({ status: 2, output: `install-python: unknown package manager: ${PACKAGE_MANAGER}` });
+  }
   for (const PACKAGE_MANAGER of ["uv", "pip"]) {
     expect(install({ PACKAGE_MANAGER, INSTALL_COMMAND: "false | cat" })).toMatchObject({ status: 1, path: "" });
   }
   expect(install({ UV_VERSION: "0.1.0" })).toMatchObject({ status: 2, output: expect.stringContaining("UV_SHA256") });
+});
+
+test("the setup script runs outside Actions", () => {
+  const root = makeRepo({ "bin/uv": UV, "requirements.txt": "" });
+  const env = { PATH: `${root}/bin:${process.env.PATH}`, PACKAGE_MANAGER: "uv", INSTALL_COMMAND: "uv sync" };
+  expect(runScript("install-python.sh", [], env, root)).toEqual({ status: 0, output: "" });
+  expect(readFileSync(join(root, "calls.log"), "utf8")).toBe("uv sync python=none\n");
+  expect(runScript("install-python.sh", [], { PACKAGE_MANAGER: "conda" }, root)).toEqual({
+    status: 2, output: "install-python: unknown package manager: conda\n",
+  });
 });
 
 test("the self-test calls the workflow with the defaults, and with pip and a threshold of 4", () => {

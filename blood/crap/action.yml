@@ -1,0 +1,46 @@
+name: Blood CRAP check
+description: Fails when the CRAP score of a Blood function is equal to or more than the threshold. Use it after the Blood setup action.
+inputs:
+  working-directory:
+    description: Project directory with package.blood.
+    default: .
+  crap-threshold:
+    description: CRAP limit. A function fails when its score is equal to or more than the limit.
+    default: "6"
+  crap-coverage-file:
+    description: LCOV report, relative to the root of the repository. Empty = bloodwork runs the tests and measures the coverage.
+    default: ""
+  crap4blood-version:
+    description: crap4blood release, for example 0.1.0 or latest. Empty = version of the pinned crap4blood Action.
+    default: ""
+outputs:
+  failures:
+    description: Number of functions that fail. It is empty when the check cannot run.
+    value: ${{ steps.crap4blood.outputs.failures }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - name: Add the Blood version for the crap4blood Action
+      id: pin
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/../../src/crap/blood-pin.ts" add "$PROJECT"
+    - name: Check the CRAP score of each Blood function
+      id: crap4blood
+      uses: tomiwu/crap4blood@ef78df86d7854c2644d3610a02cce9141cffc4df # v0.1.0
+      with:
+        version: ${{ inputs.crap4blood-version }}
+        path: ${{ inputs.working-directory }}
+        lcov: ${{ inputs.crap-coverage-file }}
+        threshold: ${{ inputs.crap-threshold }}
+    - name: Restore the manifest
+      if: always() && steps.pin.outputs.manifest != ''
+      shell: bash
+      env:
+        MANIFEST: ${{ steps.pin.outputs.manifest }}
+      run: node "$GITHUB_ACTION_PATH/../../src/crap/blood-pin.ts" restore "$MANIFEST"

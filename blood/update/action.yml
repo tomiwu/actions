@@ -1,0 +1,40 @@
+name: Blood pin update
+description: Opens a pull request for a new Blood release or bloodwork commit and starts CI on it. Use it after the checkout.
+inputs:
+  update-files:
+    description: Files with pins, with a space between each file. The paths are relative to the root of the repository.
+    default: package.blood
+  ci-workflows:
+    description: Workflow files to start on the new branch, with a space between each file. Each workflow needs the trigger workflow_dispatch.
+    default: ci.yml
+  branch-prefix:
+    description: Prefix of the name of the new branch.
+    default: deps/blood-
+  blood-repository:
+    description: Repository with the Blood releases.
+    default: anomalyco/blood
+  bloodwork-repository:
+    description: Repository of bloodwork.
+    default: gothammm/bloodwork
+  dry-run:
+    description: Find the new pins only. Do not make a branch or a pull request.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - name: Update the Blood pins
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BASE: ${{ github.ref_name }}
+        UPDATE_FILES: ${{ inputs.update-files }}
+        CI_WORKFLOWS: ${{ inputs.ci-workflows }}
+        BRANCH_PREFIX: ${{ inputs.branch-prefix }}
+        BLOOD_REPOSITORY: ${{ inputs.blood-repository }}
+        BLOODWORK_REPOSITORY: ${{ inputs.bloodwork-repository }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: node "$GITHUB_ACTION_PATH/../../src/update-blood.ts"

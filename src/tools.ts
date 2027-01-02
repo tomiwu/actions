@@ -79,6 +79,15 @@ const tools: Record<string, Tool> = {
     file: () => "crap4s",
     assets: { any: ["", "fe76324a67769c41b1eefad17a6fb969559e7ee4280e41bc2cbfa3514756dd19"] },
   },
+  crap4blood: {
+    version: "0.1.0",
+    repo: "tomiwu/crap4blood",
+    file: (version, asset) => `crap4blood-v${version}-${asset}.tar.gz`,
+    assets: {
+      "linux-x64": ["linux-x86_64", "df2d6a74b85541d02368658779951e1f95de88373f65c1dc45f65cc9296c7ca4"],
+      "darwin-arm64": ["macos-arm64", "a1e434b74df90cfd35572584a911a872939b558cee6f04686deadc14e750be1b"],
+    },
+  },
   "cargo-llvm-cov": {
     version: "0.9.4",
     repo: "taiki-e/cargo-llvm-cov",
@@ -106,7 +115,7 @@ const tools: Record<string, Tool> = {
 
 function hasVersion(path: string, { tool, version }: { tool: Tool; version: string }): boolean {
   const result = spawnSync(path, tool.versionArgs ?? ["--version"], { encoding: "utf8" });
-  return result.status === 0 && /^(?:version: |(?:zizmor|cargo-llvm-cov|cargo-crap) |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
+  return result.status === 0 && /^(?:version: |(?:zizmor|cargo-llvm-cov|cargo-crap|crap4blood) |Scala CLI version: )?(\d+\.\d+\.\d+)$/m.exec(result.stdout)?.[1] === version;
 }
 
 function settings(name: string) {

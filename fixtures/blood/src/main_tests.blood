@@ -1,0 +1,7 @@
+namespace sample
+
+test "size gives a word for each range" {
+    assert size(9) == "small"
+    assert size(10) == "medium"
+    assert size(100) == "large"
+}

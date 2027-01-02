@@ -6,6 +6,7 @@
 .github/workflows/      reusable workflows (<lang>-ci.yml, auto-merge, release, stale-work)
 <lang>/setup/action.yml composite setup action per language
 <lang>/crap/action.yml  composite CRAP action per language
+blood/update/           composite action of the Blood pin update
 dependabot/auto-merge/  composite action of the auto-merge workflow
 release/                composite action of the release workflow
 stale-work/             composite action of the stale-work check

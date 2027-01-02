@@ -52,6 +52,7 @@ test.each([
   ["scala-cli", "SCALA_CLI", "1.19.0", "scala-cli", (file: string) => gzipSync(readFileSync(file))],
   ["cargo-llvm-cov", "CARGO_LLVM_COV", "0.9.3", "cargo-llvm-cov", tarGz],
   ["cargo-crap", "CARGO_CRAP", "0.12.0", "cargo-crap", tarGz],
+  ["crap4blood", "CRAP4BLOOD", "0.2.0", "crap4blood", tarGz],
   ["sbt", "SBT", "1.12.0", "sbt/bin/sbt", tarGz],
 ])("the tool %s comes from a verified release file", (name, prefix, version, member, pack) => {
   const root = makeRepo({

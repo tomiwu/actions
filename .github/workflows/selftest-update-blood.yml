@@ -1,0 +1,18 @@
+name: Self-test Blood pin update
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  dry-run:
+    uses: ./.github/workflows/update-blood.yml
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    with:
+      dry-run: true
+      update-files: fixtures/blood/package.blood fixtures/crap/blood/package.blood
+      timeout-minutes: 5

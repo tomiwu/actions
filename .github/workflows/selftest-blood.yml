@@ -1,0 +1,72 @@
+name: Self-test Blood
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defaults:
+    uses: ./.github/workflows/blood-ci.yml
+    with:
+      working-directory: fixtures/blood
+
+  # The sample project has a unit with score 3. Thus it passes with the limit 4.
+  custom:
+    uses: ./.github/workflows/blood-ci.yml
+    with:
+      working-directory: fixtures/blood
+      blood-version: "0.0.30"
+      run-lint: false
+      build-command: blood build --release -o sample && test "$(./sample)" = medium
+      extra-setup-command: echo ready > setup-note.log
+      extra-command: grep ready setup-note.log
+      crap-threshold: 4
+      crap4blood-version: "0.1.0"
+      timeout-minutes: 10
+
+  # The sample project has units with the scores 2, 4 and 6.
+  threshold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./blood/setup
+        with:
+          working-directory: fixtures/crap/blood
+      - name: Check with the default limit, an expected failure
+        id: default
+        continue-on-error: true
+        uses: ./blood/crap
+        with:
+          working-directory: fixtures/crap/blood
+      - name: Check with the limit 4, an expected failure
+        id: four
+        continue-on-error: true
+        uses: ./blood/crap
+        with:
+          working-directory: fixtures/crap/blood
+          crap-threshold: 4
+      - name: Check with the limit 6.01
+        id: above
+        uses: ./blood/crap
+        with:
+          working-directory: fixtures/crap/blood
+          crap-threshold: 6.01
+      # The number of failures shows that the score is the cause, and not an error of the Action.
+      - name: Compare the results
+        env:
+          RESULTS: >-
+            ${{ steps.default.outcome }} ${{ steps.default.outputs.failures }}
+            ${{ steps.four.outcome }} ${{ steps.four.outputs.failures }}
+            ${{ steps.above.outcome }} ${{ steps.above.outputs.failures }}
+        run: |
+          echo "$RESULTS"
+          test "$RESULTS" = "failure 1 failure 2 success 0"
+          test ! -e package.blood

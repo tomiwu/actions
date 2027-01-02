@@ -1,0 +1,62 @@
+name: Update Blood
+
+on:
+  workflow_call:
+    inputs:
+      update-files:
+        description: Files with pins, with a space between each file. The paths are relative to the root of the repository.
+        type: string
+        default: package.blood
+      ci-workflows:
+        description: Workflow files to start on the new branch, with a space between each file. Each workflow needs the trigger workflow_dispatch.
+        type: string
+        default: ci.yml
+      branch-prefix:
+        description: Prefix of the name of the new branch.
+        type: string
+        default: deps/blood-
+      blood-repository:
+        description: Repository with the Blood releases.
+        type: string
+        default: anomalyco/blood
+      bloodwork-repository:
+        description: Repository of bloodwork.
+        type: string
+        default: gothammm/bloodwork
+      dry-run:
+        description: Find the new pins only. Do not make a branch or a pull request.
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner label of the job.
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: Time limit of the job.
+        type: number
+        default: 10
+
+permissions: {}
+
+jobs:
+  update:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    # actions: write starts CI on the new branch.
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open a pull request for new pins
+        uses: $/blood/update
+        with:
+          update-files: ${{ inputs.update-files }}
+          ci-workflows: ${{ inputs.ci-workflows }}
+          branch-prefix: ${{ inputs.branch-prefix }}
+          blood-repository: ${{ inputs.blood-repository }}
+          bloodwork-repository: ${{ inputs.bloodwork-repository }}
+          dry-run: ${{ inputs.dry-run }}

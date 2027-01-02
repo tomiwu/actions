@@ -1,0 +1,27 @@
+namespace limits
+
+// The tests run each line. Thus the score is the complexity, 4.
+fn four(n: i64) -> i64 {
+    if n < 0 {
+        0
+    } else if n < 10 {
+        1
+    } else if n < 100 {
+        2
+    } else {
+        3
+    }
+}
+
+// No test calls this unit. Thus the score is 2 * 2 + 2 = 6.
+fn missing(n: i64) -> i64 {
+    if n < 0 {
+        -n
+    } else {
+        n
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${four(5)} ${missing(-1)}\n")?
+}

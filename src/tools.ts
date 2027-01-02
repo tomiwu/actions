@@ -6,19 +6,19 @@ import { gunzipSync } from "node:zlib";
 
 interface GitHubRelease {
   repo: string;
-  /** Name of the release file. A file that is not a .tar.gz, .tgz or .gz file is the tool itself. */
+  /** Name of the release file. A file that is not a .tar.gz, .tgz, .zip or .gz file is the tool itself. */
   file: (version: string, asset: string) => string;
 }
 
 interface Download {
   /** Address of the release file, if it is not in a GitHub release with the tag v<version>. */
-  url: (version: string) => string;
+  url: (version: string, asset: string) => string;
 }
 
 type Tool = (GitHubRelease | Download) & {
   version: string;
-  /** Path in a tar archive, if it is not the name of the tool. */
-  member?: (version: string) => string;
+  /** Path in an archive, if it is not the name of the tool. */
+  member?: (version: string, asset: string) => string;
   /** Path of the command, if the member is a directory. */
   command?: string;
   /** Arguments that show the version, if they are not `--version`. */
@@ -35,6 +35,15 @@ type Tool = (GitHubRelease | Download) & {
 function wheel(name: string, tag: string) {
   const directory = `https://files.pythonhosted.org/packages/${tag}/${name[0]}/${name}`;
   return (version: string) => `${directory}/${name}-${version}-${tag}-none-any.whl`;
+}
+
+/** Name of a Swift release. It does not show a patch number of 0, for example swift-6.4-RELEASE. */
+function swiftRelease(version: string) {
+  return `swift-${shortSwiftVersion(version)}-RELEASE`;
+}
+
+export function shortSwiftVersion(version: string) {
+  return version.replace(/^(\d+\.\d+)\.0$/, "$1");
 }
 
 const tools: Record<string, Tool> = {
@@ -142,6 +151,30 @@ const tools: Record<string, Tool> = {
     launcher: '#!/bin/sh\nexec java -jar "$0" "$@"\n',
     assets: { any: ["", "2ce2ff952e150baf28a29cda70a363b0340b3e81a55f43e51ec5edffc3d066c1"] },
   },
+  // The toolchain is a directory. The files are only for Ubuntu 24.04.
+  swift: {
+    version: "6.4.4",
+    url: (version, asset) => {
+      const release = swiftRelease(version);
+      return `https://download.swift.org/${release.toLowerCase()}/${asset.replace(".", "")}/${release}/${release}-${asset}.tar.gz`;
+    },
+    member: (version, asset) => `${swiftRelease(version)}-${asset}`,
+    command: "usr/bin/swift",
+    assets: {
+      "linux-x64": ["ubuntu24.04", "d43c5cd756284117b617ffc7a2bfa262073c2777eb13c26ef5f2fc68b6e28ef6"],
+      "linux-arm64": ["ubuntu24.04-aarch64", "7c3c966b31d94e26f526cf47d930b2915f7c1019e1090a84051b02eae689c211"],
+    },
+  },
+  swiftlint: {
+    version: "0.65.1",
+    url: (version, asset) => `https://github.com/realm/SwiftLint/releases/download/${version}/${asset}.zip`,
+    assets: {
+      "linux-x64": ["swiftlint_linux_amd64", "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d"],
+      "linux-arm64": ["swiftlint_linux_arm64", "9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8"],
+      "darwin-x64": ["portable_swiftlint", "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0"],
+      "darwin-arm64": ["portable_swiftlint", "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0"],
+    },
+  },
   lizard: {
     version: "1.26.3",
     url: wheel("lizard", "py2.py3"),
@@ -185,11 +218,11 @@ function release(name: string, { tool, prefix, version, checksum }: ReturnType<t
   const [asset, pinned] = platformAsset(name, tool);
   const expected = checksum || (version === tool.version ? pinned : "");
   if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error(`set ${prefix}_SHA256 for ${version}`);
-  return { url: releaseUrl(tool, version, asset), expected, member: tool.member?.(version) ?? name };
+  return { url: releaseUrl(tool, version, asset), expected, member: tool.member?.(version, asset) ?? name };
 }
 
 function releaseUrl(tool: Tool, version: string, asset: string): string {
-  if ("url" in tool) return tool.url(version);
+  if ("url" in tool) return tool.url(version, asset);
   return `https://github.com/${tool.repo}/releases/download/v${version}/${tool.file(version, asset)}`;
 }
 
@@ -232,6 +265,10 @@ function download(url: string, expected: string, member: string, target: string,
 function unpack(url: string, file: string, member: string, directory: string): string {
   if (/\.(tar\.gz|tgz)$/.test(url)) {
     execFileSync("tar", ["-xzf", file, "-C", directory, member]);
+    return join(directory, member);
+  }
+  if (url.endsWith(".zip")) {
+    execFileSync("unzip", ["-q", file, member, "-d", directory]);
     return join(directory, member);
   }
   if (url.endsWith(".gz")) writeFileSync(file, gunzipSync(readFileSync(file)));

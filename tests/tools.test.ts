@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, expect, test, vi } from "vitest";
 import { ensureTool } from "../src/tools.ts";
-import { makeRepo } from "./helpers.ts";
+import { FAKE_CURL, makeRepo } from "./helpers.ts";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -47,6 +47,12 @@ function tarGz(file: string, root: string) {
   return execFileSync("tar", ["-cz", "-C", root, file.slice(root.length + 1)]);
 }
 
+function zip(file: string, root: string) {
+  const archive = join(root, "release.zip");
+  execFileSync("python3", ["-m", "zipfile", "-c", archive, file.slice(root.length + 1)], { cwd: root });
+  return readFileSync(archive);
+}
+
 test.each([
   ["crap4s", "CRAP4S", "v0.3.0", "crap4s", (file: string) => readFileSync(file)],
   ["scala-cli", "SCALA_CLI", "1.19.0", "scala-cli", (file: string) => gzipSync(readFileSync(file))],
@@ -55,10 +61,11 @@ test.each([
   ["crap4blood", "CRAP4BLOOD", "0.2.0", "crap4blood", tarGz],
   ["sbt", "SBT", "1.12.0", "sbt/bin/sbt", tarGz],
   ["ktlint", "KTLINT", "1.8.0", "ktlint", (file: string) => readFileSync(file)],
+  ["swiftlint", "SWIFTLINT", "0.65.0", "swiftlint", zip],
 ])("the tool %s comes from a verified release file", (name, prefix, version, member, pack) => {
   const root = makeRepo({
     [member]: `#!/bin/sh\ncase "$*" in *--version) echo "${version.replace("v", "")}" ;; *) echo sample ;; esac\n`,
-    "bin/curl": '#!/bin/sh\nfor url; do :; done\necho "$url" > "$URL_FILE"\nwhile [ "$1" != "-o" ]; do shift; done\ncp "$ARCHIVE" "$2"\n',
+    "bin/curl": FAKE_CURL,
   });
   const archive = join(root, "release-file");
   writeFileSync(archive, pack(join(root, member), root));
@@ -76,7 +83,7 @@ test.each([
     writeFileSync(path, "#!/bin/sh\necho broken\n");
     expect(execFileSync(ensureTool(name), { encoding: "utf8" })).toBe("sample\n");
   }
-  const tag = name === "ktlint" ? version : `v${version.replace("v", "")}`;
+  const tag = ["ktlint", "swiftlint"].includes(name) ? version : `v${version.replace("v", "")}`;
   expect(readFileSync(join(root, "url"), "utf8")).toContain(`/releases/download/${tag}/${name}`);
   unlinkSync(archive);
   expect(ensureTool(name)).toBe(path);
@@ -110,3 +117,4 @@ test("Lizard is a Python package, and the command on PATH cannot replace it", ()
   writeFileSync(path, "broken");
   expect(readFileSync(ensureTool("lizard"), "utf8")).toBe("data");
 });
+

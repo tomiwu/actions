@@ -6,6 +6,9 @@ import { onTestFinished } from "vitest";
 
 export const repoRoot = resolve(import.meta.dirname, "..");
 
+/** Writes the last argument (the address) to URL_FILE and copies ARCHIVE to the file of the option -o. */
+export const FAKE_CURL = '#!/bin/sh\nfor url; do :; done\necho "$url" > "$URL_FILE"\nwhile [ "$1" != "-o" ]; do shift; done\ncp "$ARCHIVE" "$2"\n';
+
 /** Makes a temporary git repository with the given files. Removes it after the test. */
 export function makeRepo(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "actions-test-"));

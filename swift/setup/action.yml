@@ -1,0 +1,29 @@
+name: Swift setup
+description: Installs the Swift toolchain on Ubuntu 24.04, or selects the Xcode version on macOS.
+inputs:
+  swift-version:
+    description: Swift version, for example 6.4.4. Empty = the Swift of the runner. On macOS, the selected Xcode supplies Swift.
+    default: "6.4.4"
+  swift-sha256:
+    description: SHA-256 of the Swift toolchain file for Ubuntu 24.04. Necessary only for a version that is not the default.
+    default: ""
+  xcode-version:
+    description: Xcode version on a macOS runner, for example 26.5. Empty = the default Xcode of the runner.
+    default: ""
+  node-version:
+    description: Node.js version that runs the scripts of this repository. It must be 24 or later.
+    default: "24"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+    - name: Install or select Swift
+      shell: bash
+      env:
+        SWIFT_VERSION: ${{ inputs.swift-version }}
+        SWIFT_SHA256: ${{ inputs.swift-sha256 }}
+        XCODE_VERSION: ${{ inputs.xcode-version }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-swift.sh"

@@ -45,8 +45,8 @@ The first command gives HTTP 404 if `main` has no branch protection.
 ## Step 2: Write the caller workflow
 
 Add a job that calls the workflow of the language. Put it in the workflow file that contains the old jobs.
-The documents for [TypeScript](../typescript.md), [Scala](../scala.md), [Rust](../rust.md), [Blood](../blood.md)
-and [Kotlin](../kotlin.md) list all inputs.
+The documents for [TypeScript](../typescript.md), [Scala](../scala.md), [Rust](../rust.md), [Blood](../blood.md),
+[Kotlin](../kotlin.md) and [Swift](../swift.md) list all inputs.
 
 This caller has its own test command, no format check and no CRAP gate today:
 
@@ -224,4 +224,5 @@ node "$actions/scripts/crap-typescript.mts" --threshold 6
 - Keep the local commands for the checks that have no shared script.
 
 For the other scripts, see the section "Local gate" for [TypeScript](../typescript.md#local-gate),
-[Scala](../scala.md#local-gate), [Rust](../rust.md#local-gate), [Blood](../blood.md#local-gate) and [Kotlin](../kotlin.md#local-gate).
+[Scala](../scala.md#local-gate), [Rust](../rust.md#local-gate), [Blood](../blood.md#local-gate),
+[Kotlin](../kotlin.md#local-gate) and [Swift](../swift.md#local-gate).
